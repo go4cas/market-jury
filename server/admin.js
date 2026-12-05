@@ -2,6 +2,7 @@
 // scheduler, change settings and the line-up, and see costs. Every route
 // here, reads included, needs the Trade Master's session.
 import { marketDate, nextTradingDay, openInstant, previousTradingDay } from '../core/calendar.js'
+import { stillUndecided } from '../core/missedDecisions.js'
 import { fromMicro, toMicro } from '../core/money.js'
 import { rulesFor } from '../core/portfolio.js'
 import { createTrader, retireTrader } from '../core/traders.js'
@@ -63,6 +64,8 @@ export function adminRoutes(ctx) {
           firstDecisionDate: s.experiment_state === 'setup' ? firstDecisionDate(db, ctx.now()) : null,
           budget: budgetJson(budget(db, ctx.now())),
           failedSteps: failed,
+          // A Traders step succeeds when only some Traders failed, so those are listed apart until they decide again.
+          couldNotDecide: stillUndecided(db),
           recentSteps: recent,
           missingKeys: Object.values(KEY_NAMES).filter((k) => !process.env[k]),
           day: dayNumber(db, latestDate(db) ?? marketDate(ctx.now())),
