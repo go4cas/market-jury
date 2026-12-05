@@ -123,4 +123,20 @@ describe('migrations', () => {
     db.run(batch)
     expect(db.query("SELECT area, pr_number FROM platform_changes WHERE effective_on = '2026-11-16'").all()).toEqual([{ area: 'Prompt', pr_number: 52 }, { area: 'Tracks', pr_number: 52 }])
   })
+
+  test('the 7 Dec weekend batch takes AES and TECH off the menu and logs its changes, only for an experiment already running', () => {
+    const batch = readFileSync(new URL('../db/migrations/0016_weekend_batch_2026_12_07.sql', import.meta.url), 'utf8')
+    const db = openDb(':memory:')
+    migrate(db)
+    expect(db.query("SELECT COUNT(*) AS n FROM platform_changes WHERE effective_on = '2026-12-07'").get()).toEqual({ n: 0 })
+    db.run("UPDATE settings SET start_date = '2026-10-05' WHERE id = 1")
+    db.run("INSERT INTO instruments (ticker, name, added_on) VALUES ('AES', 'AES Corporation', '2026-10-01'), ('TECH', 'Bio-Techne', '2026-10-01'), ('AAPL', 'Apple', '2026-10-01')")
+    db.run(batch)
+    expect(db.query('SELECT ticker, on_menu, removed_on FROM instruments ORDER BY ticker').all()).toEqual([
+      { ticker: 'AAPL', on_menu: 1, removed_on: null },
+      { ticker: 'AES', on_menu: 0, removed_on: '2026-12-07' },
+      { ticker: 'TECH', on_menu: 0, removed_on: '2026-12-07' },
+    ])
+    expect(db.query("SELECT area FROM platform_changes WHERE effective_on = '2026-12-07'").all()).toEqual([{ area: 'Briefing pack' }, { area: 'Prompt' }])
+  })
 })

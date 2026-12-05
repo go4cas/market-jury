@@ -48,6 +48,23 @@ export function keyRefused(e) {
 }
 
 /**
+ * What was wrong with an answer that didn't match the schema, one line per
+ * problem ("journal: Write your real journal, not a placeholder."), so the
+ * repair attempt can fix it. The AI SDK keeps the schema's issues on a cause
+ * of its error; without them, its own message is all there is.
+ * @param {unknown} e
+ * @returns {string}
+ */
+export function schemaProblems(e) {
+  for (let c = /** @type {any} */ (e), depth = 0; c && depth < 5; c = c.cause, depth++) {
+    if (Array.isArray(c.issues) && c.issues.length) {
+      return c.issues.map((/** @type {{ path?: PropertyKey[], message: string }} */ i) => `- ${i.path?.length ? `${i.path.map(String).join('.')}: ` : ''}${i.message}`).join('\n')
+    }
+  }
+  return `- ${e instanceof Error ? e.message : String(e)}`
+}
+
+/**
  * @template T
  * @typedef {object} CallOptions
  * @property {Database} db
@@ -127,11 +144,11 @@ export async function callModel(o) {
       if (NoObjectGeneratedError.isInstance(e)) {
         costMicro += finish(db, runId, model, e.usage, { status: 'failed', response: e.text ?? null, error: `The answer didn't match the expected format: ${error}`, searches, searchFeeMicro: o.searchFeeMicro, now })
         if (!repaired) {
-          // One repair attempt: show the model its answer and what was wrong with it.
+          // One repair attempt: show the model its answer and each thing that was wrong with it.
           repaired = true
           messages = [...o.messages,
             { role: 'assistant', content: e.text ?? '' },
-            { role: 'user', content: `That answer didn't match the required format (${error}). Reply again with only the corrected answer in the required format.` }]
+            { role: 'user', content: `That answer didn't match the required format. What was wrong:\n${schemaProblems(e)}\nReply again with only the corrected answer in the required format.` }]
           continue
         }
       } else {
