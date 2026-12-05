@@ -74,7 +74,7 @@ describe('Trade Master routes', () => {
 
   test('shows the set-up line-up, then starts the experiment', async () => {
     const status = await data(call('/api/admin/status'))
-    expect(status).toMatchObject({ state: 'setup', startDate: null, firstDecisionDate: '2026-11-23', failedSteps: [], day: 0 })
+    expect(status).toMatchObject({ state: 'setup', startDate: null, firstDecisionDate: '2026-11-23', failedSteps: [], couldNotDecide: [], day: 0 })
     // When the next open is, for the Retire dialog's "sells at the next open".
     expect(status.nextOpen).toMatch(/^2026-11-2\dT14:30:00.000Z$/)
     const { traders } = await data(call('/api/admin/traders'))

@@ -108,6 +108,49 @@ describe('a Trader run', () => {
     expect(db.query('SELECT COUNT(*) AS n FROM orders').get()).toEqual({ n: 0 })
   })
 
+  test('a refused API key is tried once, since retrying cannot fix it', async () => {
+    for (const reply of [
+      { error: 'Your API key has expired. Create a new API key to continue.', status: 401 },
+      { error: 'API key not valid. Please pass a valid API key.', status: 400 },
+    ]) {
+      db.run('DELETE FROM runs')
+      /** @type {number[]} */
+      const waits = []
+      const result = await run(mockModel([reply]), { sleep: async (/** @type {number} */ ms) => { waits.push(ms) } })
+      expect(result).toMatchObject({ ok: false, error: reply.error })
+      expect(db.query('SELECT attempt, status FROM runs').all()).toEqual([{ attempt: 1, status: 'failed' }])
+      expect(waits).toEqual([])
+    }
+    // Another bad request is still retried.
+    db.run('DELETE FROM runs')
+    await run(mockModel([{ error: 'Bad request', status: 400 }]))
+    expect(db.query('SELECT COUNT(*) AS n FROM runs').get()).toEqual({ n: 4 })
+  })
+
+  test('remembers the evenings a Trader could not decide until it decides again', async () => {
+    const { missedDecisions, stillUndecided } = await import('../core/missedDecisions.js')
+    const expired = { error: 'Your API key has expired.', status: 401 }
+    await run(mockModel([expired]))
+    const tuesday = addPack('daily', TUE)
+    await run(mockModel([expired]), { packId: tuesday })
+    expect(missedDecisions(db, { from: MON, to: TUE }).map((m) => [m.trader, m.date, m.error])).toEqual([['Claude daily', MON, expired.error], ['Claude daily', TUE, expired.error]])
+    expect(stillUndecided(db)).toEqual([{ traderId: 1, trader: 'Claude daily', since: MON, evenings: 2, error: expired.error }])
+    // A dry run that fails is a rehearsal, not a missed evening.
+    await run(mockModel([expired]), { packId: tuesday, dryRun: true })
+    expect(stillUndecided(db)[0].evenings).toBe(2)
+    // Deciding again clears the warning; the record of the missed evenings stays.
+    const wednesday = addPack('daily', '2026-11-04')
+    setPrices(db, '2026-11-04', { AAPL: 200, MSFT: 400, NVDA: 800, SPY: 600, TLT: 90 })
+    await run(mockModel([answer()]), { packId: wednesday })
+    expect(stillUndecided(db)).toEqual([])
+    expect(missedDecisions(db, { from: MON, to: '2026-11-04' })).toHaveLength(2)
+    // The Columnist is told they held without choosing to, so it doesn't report a decision.
+    const facts = columnistData(db, MON, '2026-11-04').facts
+    expect(facts.could_not_decide).toEqual([{ trader: 'Claude daily', date: MON, reason: expired.error }, { trader: 'Claude daily', date: TUE, reason: expired.error }])
+    expect(facts.summary).toContain("These Traders couldn't decide because the model call failed, so they held without choosing to: Claude daily on 2026-11-02, Claude daily on 2026-11-03.")
+    expect(columnistData(db, '2026-11-04', '2026-11-04').facts.could_not_decide).toEqual([])
+  })
+
   test('can look things up in stored data, at most 5 times a run', async () => {
     const lookups = Array.from({ length: 6 }, () => ({ name: 'get_price_history', input: { ticker: 'aapl', days: 2 } }))
     const mock = mockModel([{ toolCalls: lookups }, answer()])

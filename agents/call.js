@@ -1,7 +1,8 @@
 // One model call, as the PRD asks: every attempt is a stored run with its exact
 // prompt, raw response, tokens and cost. A failed call is retried up to 3
 // times; an answer that doesn't match the schema gets one repair attempt
-// (counted as one of those retries). The answer is parsed, never executed.
+// (counted as one of those retries). A refused API key is not retried: it
+// won't work on a second try. The answer is parsed, never executed.
 import { APICallError, generateText, isStepCount, NoObjectGeneratedError, Output } from 'ai'
 import { costOf, reasoningFor } from './models.js'
 import { searchesIn } from './search.js'
@@ -33,6 +34,17 @@ export function retryDelay(e, attempt) {
   const said = Number(/retry in ([\d.]+)\s*s/i.exec(e.message)?.[1])
   const seconds = Number.isFinite(header) && header > 0 ? header : Number.isFinite(said) && said > 0 ? said : 0
   return Math.max(patient, Math.min(MAX_WAIT_MS, Math.ceil(seconds) * 1000 + 1000))
+}
+
+/**
+ * Whether the provider refused the API key (expired, revoked or wrong), which
+ * no retry can fix. Anthropic and OpenAI answer 401; Google answers 400 or 403
+ * with a message about the key.
+ * @param {unknown} e
+ */
+export function keyRefused(e) {
+  if (!APICallError.isInstance(e)) return false
+  return e.statusCode === 401 || ((e.statusCode === 400 || e.statusCode === 403) && /api[ _-]?key/i.test(e.message))
 }
 
 /**
@@ -125,6 +137,7 @@ export async function callModel(o) {
       } else {
         costMicro += finish(db, runId, model, sumUsage(used), { status: 'failed', response: steps.length ? JSON.stringify({ steps }) : null, error, searches, searchFeeMicro: o.searchFeeMicro, now })
       }
+      if (keyRefused(e)) break
       if (attempt < MAX_ATTEMPTS) await sleep(retryDelay(e, attempt))
     }
   }
