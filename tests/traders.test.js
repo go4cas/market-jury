@@ -97,6 +97,15 @@ describe('a Trader run', () => {
     expect(repair.content[0].text).toContain("didn't match the required format")
   })
 
+  test('the repair attempt says what was wrong with the answer, field by field', async () => {
+    const mock = mockModel([answer({ orders: [], no_trades_reason: null, journal: 'TBD' }), answer()])
+    expect((await run(mock)).ok).toBe(true)
+    const text = mock.calls[1].prompt.at(-1).content[0].text
+    expect(text).toContain('- no_trades_reason: With no orders, say why in no_trades_reason.')
+    expect(text).toContain('- journal: Write your real journal, not a placeholder.')
+    expect(text).not.toContain('response did not match schema')
+  })
+
   test('a model that keeps failing is tried 4 times, then the Trader holds', async () => {
     const mock = mockModel([{ error: 'Service unavailable' }])
     /** @type {number[]} */

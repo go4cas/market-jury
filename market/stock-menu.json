@@ -1,4 +1,4 @@
-{"version":"2026-11-09","source":"S&P 500 members from github.com/datasets/s-and-p-500-companies (commit 05a928d, 2026-09-21) plus the PRD's 21 major ETFs","instruments":[
+{"version":"2026-12-07","source":"S&P 500 members from github.com/datasets/s-and-p-500-companies (commit 05a928d, 2026-09-21) plus the PRD's 21 major ETFs","instruments":[
 {"ticker":"A","name":"Agilent Technologies","assetClass":"stock"},
 {"ticker":"AAPL","name":"Apple Inc.","assetClass":"stock"},
 {"ticker":"ABBV","name":"AbbVie","assetClass":"stock"},
@@ -13,7 +13,6 @@
 {"ticker":"ADSK","name":"Autodesk","assetClass":"stock"},
 {"ticker":"AEE","name":"Ameren","assetClass":"stock"},
 {"ticker":"AEP","name":"American Electric Power","assetClass":"stock"},
-{"ticker":"AES","name":"AES Corporation","assetClass":"stock"},
 {"ticker":"AFL","name":"Aflac","assetClass":"stock"},
 {"ticker":"AGG","name":"iShares Core US Aggregate Bond ETF","assetClass":"etf"},
 {"ticker":"AIG","name":"American International Group","assetClass":"stock"},
@@ -433,7 +432,6 @@
 {"ticker":"T","name":"AT&T","assetClass":"stock"},
 {"ticker":"TDG","name":"TransDigm Group","assetClass":"stock"},
 {"ticker":"TDY","name":"Teledyne Technologies","assetClass":"stock"},
-{"ticker":"TECH","name":"Bio-Techne","assetClass":"stock"},
 {"ticker":"TEL","name":"TE Connectivity","assetClass":"stock"},
 {"ticker":"TER","name":"Teradyne","assetClass":"stock"},
 {"ticker":"TFC","name":"Truist Financial","assetClass":"stock"},
