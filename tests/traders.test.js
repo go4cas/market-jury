@@ -337,6 +337,16 @@ describe('the Market Columnist', () => {
     expect(columnistData(db, TUE, TUE).facts.summary).toContain('1 of 2 AI Traders did better than The Index on 2026-11-03.')
   })
 
+  test("names each mover's company, so the recap doesn't guess it", () => {
+    db.query("INSERT INTO briefing_packs (kind, trading_date, content, content_hash, created_at) VALUES ('daily', ?, ?, 'z', ?)")
+      .run(TUE, JSON.stringify({ kind: 'daily', tradingDate: TUE, market: { rose: 1, fell: 1, unchanged: 0, biggestRises: [{ ticker: 'NVDA', change: 2.5 }], biggestFalls: [{ ticker: 'ZZZZ', change: -1.2 }] } }), NOW.toISOString())
+    const nvda = /** @type {{ name: string }} */ (db.query("SELECT name FROM instruments WHERE ticker = 'NVDA'").get()).name
+    const { market } = columnistData(db, TUE, TUE)
+    expect(market?.biggestRises).toEqual([{ ticker: 'NVDA', company: nvda, change: 2.5 }])
+    // A ticker no longer in the instruments table keeps just its ticker.
+    expect(market?.biggestFalls).toEqual([{ ticker: 'ZZZZ', change: -1.2 }])
+  })
+
   test('says so when no model is set', async () => {
     expect(await writeColumn({ db, kind: 'weekly', date: TUE, now })).toEqual({ ok: false, error: "No model is set for the Columnist's weekly report.", costMicro: 0 })
   })
