@@ -50,7 +50,8 @@ export const LINE_UP = {
     { name: 'DeepSeek', colourSlot: 4, provider: 'deepseek', model_version: 'deepseek-v4-pro', effort: 'high', input: 0.66, cached: 0.022, output: 1.98 },
   ],
   columnist: {
-    daily: { provider: 'anthropic', model_version: 'claude-haiku-4-5', effort: 'default', input: 1, cached: 0.1, output: 5 },
+    // Haiku 4.5 until 12 December 2026, when weekly reviews kept finding factual slips in its recaps.
+    daily: { provider: 'anthropic', model_version: 'claude-sonnet-5-5', effort: 'medium', input: 2, cached: 0.2, output: 10 },
     weekly: { provider: 'anthropic', model_version: 'claude-sonnet-5-5', effort: 'medium', input: 2, cached: 0.2, output: 10 },
   },
 }

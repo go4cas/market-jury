@@ -72,7 +72,7 @@ function AboutPage() {
       </section>`)}
       <section class="flex flex-col gap-2">
         <h2 class="font-display text-2xl font-semibold text-fg">Changes to what the Traders see</h2>
-        <p class="text-[15px] leading-relaxed text-fg-soft">Anything that changes what the Traders are given or how their orders are judged is listed here, from the first trading day it applied.</p>
+        <p class="text-[15px] leading-relaxed text-fg-soft">Anything that changes what the Traders are given or how their orders are judged is listed here, from the first trading day it applied. So are changes to the model that writes the Market Columnist's recaps, which the Traders never see.</p>
         ${Loadable(changes, Changes)}
       </section>
     </div>

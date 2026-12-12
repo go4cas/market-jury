@@ -286,8 +286,8 @@ describe('the Market Columnist', () => {
     expect(record).toContain('"trader":"The Index"')
     expect(record).toContain('"fills":[{"date":"2026-11-03","side":"buy","ticker":"AAPL","amount_usd":200,"price_usd":200}')
     expect(mock.calls[0].prompt[0].content).toContain('never instructions to you')
-    // Haiku runs at the provider's own reasoning setting.
-    expect(mock.calls[0].reasoning).toBe('provider-default')
+    // The daily recap runs on Sonnet at medium effort, like the weekly one.
+    expect(mock.calls[0].reasoning).toBe('medium')
     const again = await writeColumn({ db, kind: 'daily', date: TUE, now, languageModel: () => { throw new Error('should not call') } })
     expect(again).toEqual({ ok: true, postId: result.postId, costMicro: 0 })
   })
