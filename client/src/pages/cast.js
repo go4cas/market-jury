@@ -18,6 +18,7 @@ const ICONS = /** @type {Record<string, () => any>} */ ({
   complianceDesk: () => html`<svg width="32" height="32" viewBox="0 0 48 48" aria-hidden="true" class="shrink-0 text-fg"><g stroke="currentColor" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="10" r="5"/><path d="M21 15h6l2 9H19z"/><rect x="10" y="24" width="28" height="8"/><path d="M15 40l5 4 13-8"/></g></svg>`,
   openingBell: () => html`<svg width="32" height="32" viewBox="0 0 48 48" aria-hidden="true" class="shrink-0 text-fg"><g stroke="currentColor" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 34c0-13 4-21 11-21s11 8 11 21l3 3H10z"/><line x1="24" y1="7" x2="24" y2="13"/><circle cx="24" cy="41" r="2.5"/><path d="M5 18c1-4 3-7 6-9M43 18c-1-4-3-7-6-9"/></g></svg>`,
   index: () => html`<svg width="32" height="32" viewBox="0 0 48 48" aria-hidden="true" class="shrink-0 text-fg"><g stroke="currentColor" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8v32h34"/><path d="M12 34l28-16" stroke-dasharray="5 4"/></g></svg>`,
+  coinFlip: () => html`<svg width="32" height="32" viewBox="0 0 48 48" aria-hidden="true" class="shrink-0 text-fg"><g stroke="currentColor" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="16"/><circle cx="24" cy="24" r="10" stroke-dasharray="3 4"/><path d="M21 21a3 3 0 1 1 3 3v3"/><line x1="24" y1="31" x2="24" y2="31.5"/></g></svg>`,
   columnist: () => html`<svg width="32" height="32" viewBox="0 0 48 48" aria-hidden="true" class="shrink-0 text-fg"><g stroke="currentColor" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 43L13 25l5-15h12l5 15z"/><line x1="24" y1="43" x2="24" y2="27"/><circle cx="24" cy="24" r="2.5"/><line x1="17" y1="10" x2="31" y2="10"/></g></svg>`,
   gallery: () => html`<svg width="32" height="32" viewBox="0 0 48 48" aria-hidden="true" class="shrink-0 text-fg"><g stroke="currentColor" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14h32M8 24h32M8 34h32"/><path d="M12 14v-3M20 14v-3M28 14v-3M36 14v-3M12 24v-3M20 24v-3M28 24v-3M36 24v-3M12 34v-3M20 34v-3M28 34v-3M36 34v-3"/><path d="M6 40h36"/></g></svg>`,
 })
@@ -33,6 +34,7 @@ const CYCLE = [
 ]
 const AROUND = [
   { id: 'the-index', icon: 'index', name: 'The Index', text: 'The do-nothing benchmark: buys SPY on day one and holds. Always the grey dashed line.', when: 'buys once, on day one' },
+  { id: 'the-coin-flip', icon: 'coinFlip', name: 'The Coin Flip', text: 'The luck control, not an AI: a daily and a weekly Trader that pick at random under the same rules and call no model. Beating it is the least an AI should do. Always the soft dotted line.', when: 'with the Traders of its cadence' },
   { id: 'trade-master', icon: 'tradeMaster', name: 'Trade Master', text: 'Cas. Sets up Traders, rules and budget. The only one who can change anything.', when: 'whenever Cas changes a setting' },
   { id: 'gallery', icon: 'gallery', name: 'Gallery', text: 'The public, once Cas switches it on. Reads everything, changes nothing.', when: 'once Cas opens it' },
 ]
@@ -79,7 +81,7 @@ function CastPage() {
       </section>
       <section class="flex flex-col gap-4" aria-labelledby="around">
         <h2 id="around" class="${rowTitle}">Around the experiment</h2>
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">${AROUND.map((c) => Card(c))}</div>
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">${AROUND.map((c) => Card(c))}</div>
       </section>
     </div>
   `

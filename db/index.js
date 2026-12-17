@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const MIGRATIONS_DIR = join(import.meta.dir, 'migrations')
+const FOREIGN_KEYS_OFF = '-- migrate: foreign_keys off'
 
 /**
  * Open the SQLite database with the settings every connection needs.
@@ -34,10 +35,20 @@ export function migrate(db) {
   for (const name of files) {
     if (done.has(name)) continue
     const sql = readFileSync(join(MIGRATIONS_DIR, name), 'utf8')
-    db.transaction(() => {
-      db.run(sql)
-      db.run('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)', [name, new Date().toISOString()])
-    })()
+    // A migration that rebuilds a table other tables point at starts with this
+    // line: foreign keys can only be switched off outside a transaction, and
+    // are checked before it commits.
+    const rebuild = sql.startsWith(FOREIGN_KEYS_OFF)
+    if (rebuild) db.run('PRAGMA foreign_keys = OFF')
+    try {
+      db.transaction(() => {
+        db.run(sql)
+        if (rebuild && db.query('PRAGMA foreign_key_check').get()) throw new Error(`Migration ${name} would break a link between tables.`)
+        db.run('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)', [name, new Date().toISOString()])
+      })()
+    } finally {
+      if (rebuild) db.run('PRAGMA foreign_keys = ON')
+    }
     applied.push(name)
   }
   return applied

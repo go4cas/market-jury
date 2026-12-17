@@ -79,7 +79,7 @@ describe('Trade Master routes', () => {
     expect(status.nextOpen).toMatch(/^2026-11-2\dT14:30:00.000Z$/)
     const { traders } = await data(call('/api/admin/traders'))
     expect(traders[0].positions).toBe(0)
-    expect(traders.map((/** @type {any} */ t) => t.name)).toEqual(['Claude daily', 'Claude weekly', 'GPT daily', 'GPT weekly', 'Gemini daily', 'Gemini weekly', 'DeepSeek daily', 'DeepSeek weekly'])
+    expect(traders.map((/** @type {any} */ t) => t.name)).toEqual(['Claude daily', 'Claude weekly', 'GPT daily', 'GPT weekly', 'Gemini daily', 'Gemini weekly', 'DeepSeek daily', 'DeepSeek weekly', 'Coin Flip daily', 'Coin Flip weekly'])
 
     const start = await call('/api/admin/experiment/start', { method: 'POST', body: {} })
     expect(await data(Promise.resolve(start))).toEqual({ startDate: '2026-11-23', dayOne: '2026-11-24' })
@@ -240,9 +240,9 @@ describe('Trade Master routes', () => {
     }
     expect(state.error).toBeNull()
     expect(state.result.packDate).toBe('2026-11-24')
-    expect(state.result.results).toHaveLength(8)
+    expect(state.result.results).toHaveLength(10)
     const costs = await data(call('/api/admin/costs'))
-    expect(costs.byTrader).toHaveLength(8)
+    expect(costs.byTrader).toHaveLength(10)
     expect(costs.budget).toMatchObject({ month: '2026-11', level: 'ok', ceilingUsd: 25 })
   })
 

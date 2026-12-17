@@ -6,6 +6,7 @@ import { createIndex, createTrader } from '../core/traders.js'
 import { checkNewTrack, describeTrack, modelLabel, slugFor, trackBySlug } from '../core/tracks.js'
 import { ensureColumnistModels, ensureModel, LINE_UP } from '../agents/models.js'
 import { runTrader } from '../agents/trader.js'
+import { COIN_FLIP_NAME, COIN_MODEL } from '../agents/coinFlip.js'
 import { saveCalendar } from '../market/store.js'
 import { CALENDAR_END, runFloorRunner } from './floorRunner.js'
 import { floorRunnerDue, openingBellDue } from './schedule.js'
@@ -106,7 +107,7 @@ export const defaultRules = (db) => ({ ...DEFAULT_RULES, ...JSON.parse(settings(
  */
 export function seedLineUp(db, now) {
   ensureColumnistModels(db, now)
-  if (db.query("SELECT 1 FROM traders WHERE kind = 'ai'").get()) return 0
+  if (db.query("SELECT 1 FROM traders WHERE kind = 'ai'").get()) return ensureControls(db, now)
   const { starting_cash_micro } = settings(db)
   const rules = defaultRules(db)
   let created = 0
@@ -120,7 +121,45 @@ export function seedLineUp(db, now) {
       }
     }
   })()
-  return created
+  return created + ensureControls(db, now)
+}
+
+/** The pull request that brought the Coin Flip, for its change-log row. */
+export const COIN_FLIP_PR = 58
+
+/**
+ * Add the Coin Flip the first time: one control Trader per cadence ("Coin Flip
+ * daily", "Coin Flip weekly") that picks at random under the same rules and
+ * calls no model (agents/coinFlip.js). It gets the same starting cash and
+ * guardrails as a new AI Trader. While setting up it joins when the
+ * experiment starts; in a running experiment it joins on its cadence's next
+ * evening, and the change log says so. Safe to call on every start: a Coin
+ * Flip that exists (even retired) is never added again.
+ * @param {Database} db
+ * @param {Date} now
+ * @returns {number} Traders created
+ */
+export function ensureControls(db, now) {
+  const s = settings(db)
+  if (s.experiment_state === 'ended') return 0
+  const missing = /** @type {const} */ (['daily', 'weekly']).filter((c) => !db.query("SELECT 1 FROM traders WHERE kind = 'control' AND cadence = ?").get(c))
+  if (!missing.length) return 0
+  const setup = s.experiment_state === 'setup'
+  const starts = missing.map((cadence) => ({ cadence, startedOn: setup ? null : firstEveningFor(db, cadence, now) }))
+  if (!setup && starts.some((x) => !x.startedOn)) return 0
+  const rules = defaultRules(db)
+  db.transaction(() => {
+    const modelId = ensureModel(db, COIN_MODEL, now)
+    for (const { cadence, startedOn } of starts) {
+      createTrader(db, { name: `${COIN_FLIP_NAME} ${cadence}`, kind: 'control', modelId, cadence, trackId: null, startedOn, asOf: startedOn ?? marketDate(now), cashMicro: s.starting_cash_micro, rules, now })
+    }
+    const first = starts.map((x) => x.startedOn).filter(Boolean).sort()[0]
+    if (first) {
+      db.run('INSERT INTO platform_changes (effective_on, area, summary, pr_number, created_at) VALUES (?, ?, ?, ?, ?)',
+        [first, 'Cast', 'The Coin Flip joins as a control: a daily and a weekly Trader that pick at random from the menu under the same rules and starting cash, and call no model, so the AI Traders can be compared with luck. Nothing the AI Traders are given changes.', COIN_FLIP_PR, now.toISOString()])
+    }
+  })()
+  return missing.length
 }
 
 /**
@@ -235,7 +274,7 @@ export function startExperiment(db, { now, date }) {
   const dayOne = /** @type {string} */ (nextTradingDay(db, startDate))
   seedLineUp(db, now)
   db.transaction(() => {
-    db.run("UPDATE traders SET started_on = ? WHERE kind = 'ai' AND started_on IS NULL AND status = 'active'", [startDate])
+    db.run("UPDATE traders SET started_on = ? WHERE kind IN ('ai', 'control') AND started_on IS NULL AND status = 'active'", [startDate])
     db.run('UPDATE tracks SET started_on = ? WHERE started_on IS NULL', [startDate])
     createIndex(db, { startedOn: dayOne, cashMicro: s.starting_cash_micro, now })
     db.run("UPDATE settings SET experiment_state = 'running', start_date = ?, end_date = ?, updated_at = ? WHERE id = 1", [startDate, lastDayFor(db, startDate), now.toISOString()])
@@ -316,7 +355,7 @@ export async function dryRun({ db, now, alpaca, menu, languageModel, generate, s
   const weekly = latestPack('weekly') ?? daily
 
   const traders = /** @type {Array<{ id: number, name: string, cadence: string }>} */ (
-    db.query("SELECT id, name, cadence FROM traders WHERE kind = 'ai' AND status = 'active' ORDER BY id").all()
+    db.query("SELECT id, name, cadence FROM traders WHERE kind IN ('ai', 'control') AND status = 'active' ORDER BY id").all()
   )
   const results = []
   for (const t of traders) {

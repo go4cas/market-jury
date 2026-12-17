@@ -72,7 +72,7 @@ export const floorRunnerDue = (db, date) => {
 const experimentState = (db) => /** @type {{ experiment_state: string }} */ (db.query('SELECT experiment_state FROM settings WHERE id = 1').get()).experiment_state
 
 /**
- * Run every active AI Trader of a cadence on that day's pack. A Trader that
+ * Run every active Trader of a cadence on that day's pack (the Coin Flip too, which calls no model). A Trader that
  * fails holds this time (its runs record why); a Trader that already decided
  * that day is not asked again.
  * @param {StepContext} ctx
@@ -89,7 +89,7 @@ async function runTraders(ctx, date, cadence) {
   if (!pack) throw new Error(`There is no ${cadence} briefing pack for ${date}.`)
   const traders = /** @type {Array<{ id: number, name: string, searches: number }>} */ (
     db.query(`SELECT t.id, t.name, COALESCE((SELECT k.web_search <> 'off' FROM tracks k WHERE k.id = t.track_id), 0) AS searches
-              FROM traders t WHERE t.kind = 'ai' AND t.status = 'active' AND t.cadence = ? AND t.started_on <= ?
+              FROM traders t WHERE t.kind IN ('ai', 'control') AND t.status = 'active' AND t.cadence = ? AND t.started_on <= ?
               AND NOT EXISTS (SELECT 1 FROM decisions d JOIN runs r ON r.id = d.run_id WHERE d.trader_id = t.id AND d.trading_date = ? AND r.dry_run = 0)
               ORDER BY t.id`).all(cadence, date, date)
   )

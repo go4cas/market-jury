@@ -89,7 +89,7 @@ function OverviewPage() {
             <h2 id="ahead" class="font-display text-[28px] font-semibold leading-8 text-fg">Who is ahead</h2>
             ${TrackPicker({ value: () => ui.track, onPick: pickTrack, short: true })}
           </div>
-          <p class="max-w-prose text-[15px] leading-relaxed text-fg-soft">Each line is one Trader's ${Term('portfolio')} value since day one. The dashed line is ${Term('The Index', 'the index')}: what you'd have if you just bought SPY.</p>
+          <p class="max-w-prose text-[15px] leading-relaxed text-fg-soft">Each line is one Trader's ${Term('portfolio')} value since day one. The dashed line is ${Term('The Index', 'the index')}: what you'd have if you just bought SPY. The dotted one is the ${Term('Coin Flip', 'coin flip')}, which picks at random: luck's yardstick.</p>
           ${(o.tracks ?? []).map((/** @type {{ slug: string }} */ k) => html`<div class="${() => (ui.track === k.slug ? '' : 'hidden')}">${Loadable(chartOf(k.slug), (d) => ValueChart({ dates: d.dates, lines: d.series, label: `${trackLabel(o.tracks, k.slug)} since day one` }))}</div>`.key(k.slug))}
         </section>
 

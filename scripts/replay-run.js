@@ -28,6 +28,10 @@ if (!run || run.kind !== 'trader' || !run.trader_id || !run.trading_date) {
 }
 
 const model = modelRow(db, run.model_id)
+if (model.provider === 'coin') {
+  console.log(`Run ${id} is the Coin Flip's: it called no model. Its seed is in the stored prompt, and the same seed always gives the same orders.`)
+  process.exit(0)
+}
 const search = flag ? { tools: {}, maxSearches: 0 } : searchFor(trackOf(db, run.trader_id), model.provider)
 const tools = { ...lookupTools(db, run.trading_date, /** @type {Date} */ (closeInstant(db, run.trading_date))), ...search.tools }
 const { system, messages } = JSON.parse(run.prompt)

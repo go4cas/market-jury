@@ -365,8 +365,8 @@ function LineUp(list, act, nextOpen, added, tracks) {
   }
   return html`<ul class="flex flex-col">${list.map((t) => html`<li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line py-2 first:border-t-0">
       <span class="flex min-w-0 flex-col">${TraderName({ name: t.name, kind: t.kind, colourSlot: t.colour_slot })}
-        <span class="font-mono text-xs text-fg-soft [overflow-wrap:anywhere]">${t.kind === 'benchmark' ? 'Holds SPY' : `${t.provider} · ${t.model_version} · ${t.effort}${t.track_title ? ` · ${t.track_title} track` : ''}`}${t.status !== 'active' ? ` · ${t.status}` : ''}</span></span>
-      ${t.kind === 'ai' && t.status === 'active' ? html`<button type="button" class="${`${btnSecondary} whitespace-nowrap`}" @click="${() => retire(t)}">Retire</button>` : ''}
+        <span class="font-mono text-xs text-fg-soft [overflow-wrap:anywhere]">${t.kind === 'benchmark' ? 'Holds SPY' : t.kind === 'control' ? 'Control: picks at random, calls no model' : `${t.provider} · ${t.model_version} · ${t.effort}${t.track_title ? ` · ${t.track_title} track` : ''}`}${t.status !== 'active' ? ` · ${t.status}` : ''}</span></span>
+      ${t.kind !== 'benchmark' && t.status === 'active' ? html`<button type="button" class="${`${btnSecondary} whitespace-nowrap`}" @click="${() => retire(t)}">Retire</button>` : ''}
     </li>`.key(t.id))}</ul>
     <div><button type="button" class="${btnSecondary}" @click="${() => addTrader(added, tracks())}">Add a Trader</button></div>`
 }

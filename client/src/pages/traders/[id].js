@@ -48,10 +48,12 @@ function TraderView(d) {
   return html`
     <div class="flex flex-col gap-7">
       <header class="flex flex-col gap-2 border-b border-line pb-3">
-        <p class="prompt prompt-caret">${t.kind === 'benchmark' ? 'The benchmark: holds SPY from day one' : `${t.provider} · ${t.modelVersion} · ${t.effort} effort`}</p>
+        <p class="prompt prompt-caret">${t.kind === 'benchmark' ? 'The benchmark: holds SPY from day one' : t.kind === 'control' ? 'A control, not an AI: picks at random, calls no model' : `${t.provider} · ${t.modelVersion} · ${t.effort} effort`}</p>
         <h1 class="flex items-center gap-3 font-display text-4xl font-semibold tracking-tight text-fg">${TraderMark(t, { size: 'lg' })}${displayName(t.name)}</h1>
         <p class="flex flex-wrap gap-x-4 font-mono text-[13px] text-fg-soft"><span>Joined ${day(t.startedOn)}</span>${t.trackTitle ? html`<span>${t.trackTitle} track${t.webSearch && t.webSearch !== 'off' ? ' · searches the web' : ''}${t.briefingPack === 'prices_only' ? ' · prices only, no headlines' : ''}</span>` : ''}${t.status !== 'active' ? html`<span>${t.status === 'retiring' ? 'Retiring at the next open' : `Retired ${day(t.retiredOn)}`}</span>` : ''}${d.asOf ? html`<span>Figures at the close of ${day(d.asOf)}</span>` : ''}</p>
       </header>
+
+      ${t.kind === 'control' ? html`<p class="max-w-prose text-[15px] leading-6 text-fg-soft">The ${Term('Coin Flip', 'coin flip')} decides on the same evenings as the ${t.cadence} Traders, from the same briefing pack and under the same rules. Each time it tosses a coin for every holding (tails: sell it all), then one coin for each position the ${Term('position cap')} leaves room for (heads: buy a ticker picked at random from the menu, for a random amount up to what the rules allow). On average that keeps about half its money in stocks. Its tosses are seeded with its name and the date, so any evening can be replayed.</p>` : ''}
 
       <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         ${Stat('Portfolio value', html`<span class="font-mono text-fg">${usd(d.totalMicro)}</span>`)}

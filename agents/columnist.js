@@ -80,6 +80,7 @@ export function columnistData(db, from, to) {
     return {
       trader: t.name,
       kind: t.kind === 'benchmark' ? 'The Index (holds SPY)'
+        : t.kind === 'control' ? `Control, not an AI: picks at random under the same rules and calls no model, ${t.cadence}`
         : `${t.provider} ${t.model_version}, ${t.cadence}${t.track ? `, ${t.track} track` : ''}${t.web_search && t.web_search !== 'off' ? ', can search the web' : ''}${t.briefing_pack === 'prices_only' ? ', briefing pack without headlines' : ''}`,
       value_usd: end === null ? null : dollars(end),
       period_change_pct: end !== null && start ? Math.round((end / start - 1) * 10_000) / 100 : null,
@@ -108,10 +109,12 @@ export function columnistData(db, from, to) {
       journal: ds.at(-1)?.journal ?? null,
       decided: ds.length > 0,
       cadence: t.kind === 'benchmark' ? null : t.cadence,
+      control: t.kind === 'control',
     }
   })
 
-  const ai = rows.filter((r) => r.cadence)
+  const ai = rows.filter((r) => r.cadence && !r.control)
+  const coins = rows.filter((r) => r.control)
   const decided = ai.filter((r) => r.decided)
   const index = rows.find((r) => !r.cadence)
   const indexChange = index?.period_change_pct ?? null
@@ -120,6 +123,11 @@ export function columnistData(db, from, to) {
   const compared = indexChange === null ? [] : ai.filter((r) => r.period_change_pct !== null)
   const ahead = compared.filter((r) => /** @type {number} */ (r.period_change_pct) > /** @type {number} */ (indexChange)).length
   const aheadLine = compared.length ? ` ${ahead} of ${compared.length} AI Traders did better than The Index ${when}.` : ''
+  // The Coin Flip is luck's yardstick: how many AI Traders did better than the one of their cadence.
+  const coinOf = (/** @type {string | null} */ cadence) => coins.find((c) => c.cadence === cadence && c.period_change_pct !== null)
+  const vsCoin = ai.filter((r) => r.period_change_pct !== null && coinOf(r.cadence))
+  const aheadOfCoin = vsCoin.filter((r) => /** @type {number} */ (r.period_change_pct) > /** @type {number} */ (coinOf(r.cadence)?.period_change_pct)).length
+  const coinLine = vsCoin.length ? ` ${coins.map((c) => c.trader).join(' and ')} ${coins.length === 1 ? 'is a control' : 'are controls'} that ${coins.length === 1 ? 'picks' : 'pick'} at random and ${coins.length === 1 ? 'calls' : 'call'} no model; ${aheadOfCoin} of ${vsCoin.length} AI Traders did better than the Coin Flip of their cadence ${when}.` : ''
   const pack = /** @type {{ content: string } | null} */ (db.query("SELECT content FROM briefing_packs WHERE kind = 'daily' AND trading_date = ?").get(to))
   // The pack's SPY figures are the fund's share price, not the S&P 500 index level; name them so.
   const { spy, ...market } = pack ? JSON.parse(pack.content).market ?? {} : {}
@@ -135,7 +143,7 @@ export function columnistData(db, from, to) {
   const spyLine = spy?.close != null ? ` SPY (the fund, not the S&P 500 index level) closed at $${spy.close} on ${to}.` : ''
   return {
     facts: {
-      summary: `${decided.length} of ${ai.length} AI Traders decided ${when} (${decided.filter((r) => r.cadence === 'daily').length} daily, ${decided.filter((r) => r.cadence === 'weekly').length} weekly)${decided.length ? `: ${decided.map((r) => r.trader).join(', ')}` : ''}. Change in value ${when}: ${changes.join('; ')}.${aheadLine}${missedLine}${spyLine}`,
+      summary: `${decided.length} of ${ai.length} AI Traders decided ${when} (${decided.filter((r) => r.cadence === 'daily').length} daily, ${decided.filter((r) => r.cadence === 'weekly').length} weekly)${decided.length ? `: ${decided.map((r) => r.trader).join(', ')}` : ''}. Change in value ${when}: ${changes.join('; ')}.${aheadLine}${coinLine}${missedLine}${spyLine}`,
       note: 'Orders decided in this period fill at the next open: only "fills" are trades that happened. period_change_pct is the change over this period; return_since_start_pct is since each Trader began. The position cap only limits new buys: a holding that grew past it through price moves is allowed, is not sold for it, and is not counted in rule_breaks, which counts orders the Compliance Desk trimmed or rejected. Amounts ending _usd are dollars, not shares.',
       // Decided but not bought or sold yet, listed apart so they aren't reported as trades.
       queued_not_filled_yet: queued,
@@ -145,7 +153,7 @@ export function columnistData(db, from, to) {
     market: pack ? { ...market, ...(spy ? { spy_fund_price: spy } : {}) } : null,
     // What changed for the Traders in this period, so a shift in behaviour can be read against it.
     platform_changes: platformChanges(db, { from, to }),
-    traders: rows.map(({ decided: _d, cadence: _c, ...r }) => r),
+    traders: rows.map(({ decided: _d, cadence: _c, control: _k, ...r }) => r),
   }
 }
 

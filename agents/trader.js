@@ -13,6 +13,7 @@ import { languageModel as defaultLanguageModel, modelRow } from './models.js'
 import { searchFor } from './search.js'
 import { lookupTools, MAX_LOOKUPS } from './tools.js'
 import { trackOf } from '../core/tracks.js'
+import { runCoinFlip } from './coinFlip.js'
 
 /** @typedef {import('bun:sqlite').Database} Database */
 
@@ -251,7 +252,9 @@ export function cashDay(db, traderId, date, dryRun) {
  * @returns {Promise<TraderRunResult>}
  */
 export async function runTrader({ db, traderId, packId, dryRun = false, now, languageModel = defaultLanguageModel, generate, sleep }) {
-  const trader = /** @type {{ id: number, name: string, cadence: 'daily' | 'weekly', model_id: number }} */ (db.query('SELECT id, name, cadence, model_id FROM traders WHERE id = ?').get(traderId))
+  const trader = /** @type {{ id: number, name: string, kind: string, cadence: 'daily' | 'weekly', model_id: number }} */ (db.query('SELECT id, name, kind, cadence, model_id FROM traders WHERE id = ?').get(traderId))
+  // The Coin Flip calls no model: it tosses coins under the same rules.
+  if (trader.kind === 'control') return runCoinFlip({ db, traderId, packId, dryRun, now })
   const pack = /** @type {{ kind: string, trading_date: string, content: string }} */ (db.query('SELECT kind, trading_date, content FROM briefing_packs WHERE id = ?').get(packId))
   const date = pack.trading_date
   const model = modelRow(db, trader.model_id)

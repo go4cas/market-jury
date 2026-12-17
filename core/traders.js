@@ -12,7 +12,7 @@ export const INDEX_TICKER = 'SPY'
 /**
  * @typedef {object} NewTrader
  * @property {string} name
- * @property {'ai' | 'benchmark'} [kind]
+ * @property {'ai' | 'benchmark' | 'control'} [kind] control: the Coin Flip, which picks at random and calls no model
  * @property {number | null} [modelId]
  * @property {'daily' | 'weekly'} cadence
  * @property {number | null} [trackId] the Track it plays in (default: an AI Trader joins the
