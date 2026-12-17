@@ -125,7 +125,7 @@ export function seedLineUp(db, now) {
 }
 
 /** The pull request that brought the Coin Flip, for its change-log row. */
-export const COIN_FLIP_PR = null
+export const COIN_FLIP_PR = 58
 
 /**
  * Add the Coin Flip the first time: one control Trader per cadence ("Coin Flip
