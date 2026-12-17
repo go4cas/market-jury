@@ -73,8 +73,8 @@ describe('Gallery reads', () => {
     const { body } = await get('/api/overview')
     expect(body.status).toMatchObject({ state: 'running', startDate: '2026-11-23', latestDate: '2026-11-27', day: 3, market: 'closed', changesAt: '2026-11-30T14:30:00.000Z' })
     expect(body.movers.map((/** @type {any} */ m) => m.ticker)).toContain('SPY')
-    expect(body.standings.daily.map((/** @type {any} */ r) => r.name).sort()).toEqual(['Claude daily', 'DeepSeek daily', 'GPT daily', 'Gemini daily', 'The Index'])
-    expect(body.standings.weekly).toHaveLength(5)
+    expect(body.standings.daily.map((/** @type {any} */ r) => r.name).sort()).toEqual(['Claude daily', 'Coin Flip daily', 'DeepSeek daily', 'GPT daily', 'Gemini daily', 'The Index'])
+    expect(body.standings.weekly).toHaveLength(6)
     expect(body.recap).toMatchObject({ kind: 'daily', date: '2026-11-27', headline: columnistDaily.headline })
   })
 
@@ -111,9 +111,9 @@ describe('Gallery reads', () => {
   test('the value chart: every close, one line per Trader on the track and The Index', async () => {
     const { body } = await get('/api/series?track=weekly')
     expect(body.dates).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-27'])
-    expect(body.series.map((/** @type {any} */ s) => s.name)).toEqual(['Claude weekly', 'GPT weekly', 'Gemini weekly', 'DeepSeek weekly', 'The Index'])
+    expect(body.series.map((/** @type {any} */ s) => s.name)).toEqual(['Claude weekly', 'GPT weekly', 'Gemini weekly', 'DeepSeek weekly', 'Coin Flip weekly', 'The Index'])
     // The Index starts on day one, so it has no value on the start evening.
-    expect(body.series[4].values[0]).toBeNull()
+    expect(body.series[5].values[0]).toBeNull()
     expect(body.series[0].values[0]).toBe(1_000_000_000)
   })
 
@@ -130,7 +130,7 @@ describe('Gallery reads', () => {
     const { body } = await get('/api/days/latest')
     expect(body).toMatchObject({ date: '2026-11-27', fillDate: '2026-11-30', prev: '2026-11-25', next: null })
     // Friday is the last trading day of the week, so the weekly Traders decided too.
-    expect(body.cards).toHaveLength(8)
+    expect(body.cards).toHaveLength(10)
     const card = body.cards[0]
     expect(card).toMatchObject({ name: 'Claude daily', decided: true, marketView: traderAnswer.market_view })
     // By Friday Apple is at the 20% cap, so the Compliance Desk rejects more of it; the reason stays verbatim.
@@ -139,7 +139,7 @@ describe('Gallery reads', () => {
     expect(body.counts.rejected).toBeGreaterThan(0)
 
     const tuesday = (await get('/api/days/2026-11-24')).body
-    expect(tuesday.cards).toHaveLength(4)
+    expect(tuesday.cards).toHaveLength(5)
     const passed = tuesday.cards.flatMap((/** @type {any} */ c) => c.orders).filter((/** @type {any} */ o) => o.verdict !== 'rejected')
     expect(passed.length).toBeGreaterThan(0)
     expect(passed.every((/** @type {any} */ o) => o.status === 'filled' && o.priceMicro > 0 && o.filledOn === '2026-11-25')).toBe(true)

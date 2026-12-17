@@ -23,6 +23,13 @@ export const SEARCH_CHOICES = /** @type {const} */ (['off', 'native', 'shared'])
 export const MAX_SEARCHES = 10
 const MAX_TITLE = 40
 
+/**
+ * SQL for the Traders shown with a Track (?1 is its slug; the traders table is
+ * `t`): its own Traders, The Index, and the Coin Flip of its cadence, the
+ * control that picks at random.
+ */
+export const SHOWN_WITH_TRACK = "(t.kind = 'benchmark' OR t.track_id = (SELECT id FROM tracks WHERE slug = ?1) OR (t.kind = 'control' AND t.cadence = (SELECT cadence FROM tracks WHERE slug = ?1)))"
+
 /** @param {Database} db @returns {Track[]} */
 export const tracks = (db) => /** @type {Track[]} */ (db.query('SELECT id, slug, title, cadence, briefing_pack, web_search, searches_per_run, started_on FROM tracks ORDER BY id').all())
 

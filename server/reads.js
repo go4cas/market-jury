@@ -7,7 +7,7 @@ import { closeOn, positionsOf, valuePortfolio, cashOf } from '../core/portfolio.
 import { positionsAsOf } from '../core/books.js'
 import { badgesFor, periodStart, standings } from '../core/standings.js'
 import { platformChanges } from '../core/changes.js'
-import { tracks } from '../core/tracks.js'
+import { SHOWN_WITH_TRACK, tracks } from '../core/tracks.js'
 import { dayNumber, PAPER_PHASE_DAYS } from '../jobs/experiment.js'
 
 export { dayNumber }
@@ -104,7 +104,7 @@ export function readRoutes({ db, now }) {
         traders: db.query(`SELECT t.id, t.name, t.kind, t.cadence, t.colour_slot AS colourSlot, t.status, t.started_on AS startedOn, t.retired_on AS retiredOn,
                              m.provider, m.model_version AS modelVersion, m.effort, k.slug AS track, k.title AS trackTitle
                            FROM traders t LEFT JOIN models m ON m.id = t.model_id LEFT JOIN tracks k ON k.id = t.track_id
-                           WHERE t.started_on IS NOT NULL ORDER BY t.kind = 'benchmark', t.track_id, t.id`).all(),
+                           WHERE t.started_on IS NOT NULL ORDER BY t.kind = 'benchmark', t.kind = 'control', t.track_id, t.id`).all(),
         tracks: publicTracks(db),
       })),
     },
@@ -299,7 +299,7 @@ function movers(db, date) {
 function series(db, trackName) {
   const dates = db.query('SELECT DISTINCT trading_date FROM snapshots ORDER BY trading_date').values().map(([d]) => String(d))
   const traders = /** @type {Array<{ id: number, name: string, kind: string, colourSlot: number | null }>} */ (
-    db.query("SELECT id, name, kind, colour_slot AS colourSlot FROM traders WHERE started_on IS NOT NULL AND (kind = 'benchmark' OR track_id = (SELECT id FROM tracks WHERE slug = ?)) ORDER BY kind = 'benchmark', id").all(trackName)
+    db.query(`SELECT t.id, t.name, t.kind, t.colour_slot AS colourSlot FROM traders t WHERE t.started_on IS NOT NULL AND ${SHOWN_WITH_TRACK} ORDER BY t.kind = 'benchmark', t.kind = 'control', t.id`).all(trackName)
   )
   const at = new Map(dates.map((d, i) => [d, i]))
   return {
@@ -354,7 +354,7 @@ function day(db, date, tradeMaster) {
 
   const traders = /** @type {Array<{ id: number, name: string, cadence: string, colourSlot: number | null, track: string | null, trackTitle: string | null }>} */ (
     db.query(`SELECT t.id, t.name, t.cadence, t.colour_slot AS colourSlot, k.slug AS track, k.title AS trackTitle FROM traders t LEFT JOIN tracks k ON k.id = t.track_id
-              WHERE t.kind = 'ai' AND t.started_on <= ?1 AND (t.retired_on IS NULL OR t.retired_on >= ?1) AND (t.cadence = 'daily' OR ?2) ORDER BY t.cadence, t.track_id, t.id`).all(date, weekly ? 1 : 0)
+              WHERE t.kind IN ('ai', 'control') AND t.started_on <= ?1 AND (t.retired_on IS NULL OR t.retired_on >= ?1) AND (t.cadence = 'daily' OR ?2) ORDER BY t.cadence, t.kind = 'control', t.track_id, t.id`).all(date, weekly ? 1 : 0)
   )
   const decisionOf = db.prepare(`SELECT d.market_view AS marketView, d.no_trades_reason AS noTradesReason, d.run_id AS runId FROM decisions d JOIN runs r ON r.id = d.run_id
                                  WHERE d.trader_id = ? AND d.trading_date = ? AND r.dry_run = 0`)

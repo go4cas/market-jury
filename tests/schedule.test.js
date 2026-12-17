@@ -91,13 +91,15 @@ describe('the scheduler', () => {
     const evening = await tick(context())
     expect(evening.map((r) => [r.step, r.status])).toEqual([['floor-runner', 'succeeded'], ['daily-traders', 'succeeded'], ['daily-recap', 'succeeded']])
     expect(calls).toEqual(['trader', 'trader', 'trader', 'trader', 'columnist'])
-    expect(db.query("SELECT COUNT(*) AS n FROM orders WHERE status = 'queued' AND fill_on = '2026-11-24'").get()).toEqual({ n: 8 })
-    expect(db.query("SELECT COUNT(*) AS n FROM snapshots WHERE trading_date = '2026-11-23'").get()).toEqual({ n: 8 })
+    expect(db.query("SELECT COUNT(*) AS n FROM orders o JOIN traders t ON t.id = o.trader_id WHERE t.kind = 'ai' AND o.status = 'queued' AND o.fill_on = '2026-11-24'").get()).toEqual({ n: 8 })
+    // The eight AI Traders and the two Coin Flips (the Coin Flip calls no model).
+    expect(db.query("SELECT COUNT(*) AS n FROM snapshots WHERE trading_date = '2026-11-23'").get()).toEqual({ n: 10 })
+    const queued = /** @type {{ n: number }} */ (db.query("SELECT COUNT(*) AS n FROM orders WHERE status = 'queued' AND fill_on = '2026-11-24'").get()).n
     expect(await tick(context())).toEqual([])
 
     at('2026-11-24T15:00:00Z') // 10:00 in New York
     const morning = await tick(context())
-    expect(morning).toEqual([{ step: 'opening-bell', date: '2026-11-24', status: 'succeeded', note: 'Filled 9 orders.' }])
+    expect(morning).toEqual([{ step: 'opening-bell', date: '2026-11-24', status: 'succeeded', note: `Filled ${queued + 1} orders.` }])
     expect(db.query("SELECT COUNT(*) AS n FROM positions p JOIN traders t ON t.id = p.trader_id WHERE t.kind = 'benchmark'").get()).toEqual({ n: 1 })
   })
 
@@ -108,7 +110,7 @@ describe('the scheduler', () => {
     expect(db.query("SELECT DISTINCT trading_date FROM step_runs ORDER BY id").values().flat()).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-27'])
     expect(steps('2026-11-27')).toEqual(['opening-bell', 'floor-runner', 'daily-traders', 'weekly-traders', 'daily-recap', 'weekly-report'].map((step) => ({ step, status: 'succeeded' })))
     expect(db.query("SELECT kind, period_date FROM columnist_posts WHERE kind = 'weekly'").all()).toEqual([{ kind: 'weekly', period_date: '2026-11-27' }])
-    expect(db.query("SELECT COUNT(*) AS n FROM decisions d JOIN traders t ON t.id = d.trader_id WHERE t.cadence = 'weekly'").get()).toEqual({ n: 4 })
+    expect(db.query("SELECT COUNT(*) AS n FROM decisions d JOIN traders t ON t.id = d.trader_id WHERE t.cadence = 'weekly'").get()).toEqual({ n: 5 })
   })
 
   test('retries a failed step on its own a few times, and the Trade Master can run it again', async () => {
@@ -176,7 +178,7 @@ describe('keeping the days in order', () => {
     const orders = db.query("SELECT COUNT(*) AS n, SUM(verdict <> 'accepted') AS breaks FROM orders WHERE decided_on = '2026-11-23' AND status <> 'dry_run'").get()
     const metrics = db.query("SELECT SUM(CASE WHEN key = 'orders_placed' THEN value END) AS n, SUM(CASE WHEN key = 'rule_breaks' THEN value END) AS breaks FROM metrics WHERE trading_date = '2026-11-23'").get()
     expect(metrics).toEqual(orders)
-    expect(/** @type {any} */ (metrics).n).toBe(8)
+    expect(/** @type {any} */ (metrics).n).toBeGreaterThanOrEqual(8)
   })
 
   test("a later day waits while an earlier day's trading steps are unfinished, and they keep trying", async () => {
@@ -243,7 +245,9 @@ describe('keeping the days in order', () => {
     at('2026-11-24T15:00:00Z')
     await tick(context())
     const aapl = /** @type {{ id: number }} */ (db.query("SELECT id FROM instruments WHERE ticker = 'AAPL'").get()).id
-    const before = db.query('SELECT trader_id, quantity_micro FROM positions WHERE instrument_id = ? ORDER BY trader_id').all(aapl)
+    // The AI Traders' holdings (the Coin Flip may sell at random in between).
+    const held = "SELECT trader_id, quantity_micro FROM positions WHERE instrument_id = ? AND trader_id IN (SELECT id FROM traders WHERE kind <> 'control') ORDER BY trader_id"
+    const before = db.query(held).all(aapl)
     db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, split_from, split_to) VALUES (?, 'split', '2026-11-25', 1, 2)", [aapl])
     db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, cash_per_share_micro) VALUES (?, 'dividend', '2026-11-25', 1000000)", [aapl])
     pauseExperiment(db, clock)
@@ -252,9 +256,9 @@ describe('keeping the days in order', () => {
     resumeExperiment(db, clock)
     at('2026-11-27T15:00:00Z')
     await tick(context())
-    expect(db.query('SELECT trader_id, quantity_micro FROM positions WHERE instrument_id = ? ORDER BY trader_id').all(aapl))
+    expect(db.query(held).all(aapl))
       .toEqual(before.map((/** @type {any} */ p) => ({ ...p, quantity_micro: p.quantity_micro * 2 })))
-    expect(db.query("SELECT COUNT(*) AS n FROM cash_ledger WHERE kind IN ('split', 'dividend')").get()).toEqual({ n: before.length * 2 })
+    expect(db.query("SELECT COUNT(*) AS n FROM cash_ledger WHERE kind IN ('split', 'dividend') AND trader_id IN (SELECT id FROM traders WHERE kind <> 'control')").get()).toEqual({ n: before.length * 2 })
   })
 })
 
@@ -295,15 +299,16 @@ describe('the dry run', () => {
     at('2026-11-24T22:00:00Z')
     const r = await dryRun(context())
     expect(r.packDate).toBe('2026-11-24')
-    expect(r.results).toHaveLength(8)
-    expect(r.results.every((x) => x.ok && x.verdicts.length === 2)).toBe(true)
+    expect(r.results).toHaveLength(10)
+    expect(r.results.every((x) => x.ok)).toBe(true)
+    expect(r.results.filter((x) => !x.trader.startsWith('Coin Flip')).every((x) => x.verdicts.length === 2)).toBe(true)
     // The Trade Master can read each answer: the market view and every order with its reason and verdict.
     expect(r.results[0].marketView).toBe(traderAnswer.market_view)
     expect(r.results[0].orders.map((o) => [o.side, o.ticker, o.reason, o.verdict])).toEqual(
       traderAnswer.orders.map((/** @type {any} */ o, /** @type {number} */ i) => [o.side, o.ticker, o.reason, r.results[0].verdicts[i].verdict]))
     expect(db.query("SELECT DISTINCT status FROM orders").values().flat()).toEqual(['dry_run'])
     expect(db.query('SELECT DISTINCT dry_run FROM runs').values().flat()).toEqual([1])
-    expect(db.query('SELECT COUNT(*) AS n FROM traders WHERE started_on IS NULL').get()).toEqual({ n: 8 })
+    expect(db.query('SELECT COUNT(*) AS n FROM traders WHERE started_on IS NULL').get()).toEqual({ n: 10 })
     expect(seedLineUp(db, clock)).toBe(0)
   })
 })

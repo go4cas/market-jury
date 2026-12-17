@@ -7,6 +7,7 @@
 // period ends (the floor-runner step calls awardBadges), so a finished week
 // keeps its badges even if the rules for them change later.
 import { firstTradingDayOfWeek, isLastTradingDayOfWeek, nextTradingDay, previousTradingDay, tradingDaysBetween } from './calendar.js'
+import { SHOWN_WITH_TRACK } from './tracks.js'
 
 /** @typedef {import('bun:sqlite').Database} Database */
 /** @typedef {'day' | 'week' | 'month' | 'all'} PeriodKind */
@@ -160,7 +161,7 @@ function indexReturnFor(db, index, t, baseDate) {
  */
 export function standings(db, { track, kind, end }) {
   const start = periodStart(db, kind, end)
-  const traders = tradersWhere(db, "(t.kind = 'benchmark' OR t.track_id = (SELECT id FROM tracks WHERE slug = ?)) AND t.started_on <= ?", [track, end])
+  const traders = tradersWhere(db, `${SHOWN_WITH_TRACK} AND t.started_on <= ?2`, [track, end])
   const rows = traders.flatMap((t) => {
     const f = periodFigures(db, t, start, end)
     return f ? [{ t, f }] : []

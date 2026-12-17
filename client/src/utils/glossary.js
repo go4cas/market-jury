@@ -9,6 +9,7 @@ export const GLOSSARY = /** @type {const} */ ({
   return: 'How much a portfolio has gained or lost, as a percentage of what it started the period with.',
   'worst drop': 'The biggest fall from a high point to a later low, as a percentage. Traders call it the maximum drawdown. It shows how bumpy the ride was.',
   'the index': 'The Index buys SPY, a fund that holds the 500 biggest US companies, on day one and never trades. If a Trader cannot beat it, doing nothing would have been better.',
+  'coin flip': 'A control, not an AI: a Trader that makes every choice with a coin toss, under the same rules and with the same starting cash as the AI Traders, and calls no model. If an AI Trader cannot beat it, its picks were no better than luck.',
   'vs the index': 'A Trader\'s return minus The Index\'s return over the same dates. Above zero means it beat simply holding the market.',
   trimmed: 'The Compliance Desk cut an order down so it fits the rules, for example to keep a stock under the position cap.',
   'trimmed / rejected': 'Trimmed: the Compliance Desk cut an order down to fit the rules, and the rest went through. Rejected: the whole order was refused.',

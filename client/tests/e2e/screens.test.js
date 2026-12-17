@@ -78,14 +78,14 @@ test('Standings rank a week with its badges', async ({ page }) => {
 test('Yesterday shows each Trader\'s orders with its reason, and steps back a day', async ({ page }) => {
   await page.goto('/yesterday')
   await expect(page.getByRole('heading', { name: 'Yesterday', level: 1 })).toBeVisible()
-  await expect(page.getByTestId('trade-card')).toHaveCount(8)
+  await expect(page.getByTestId('trade-card')).toHaveCount(10) // the AI Traders and the two Coin Flips
   await expect(page.getByText('“Steady gains and a new phone launch; a core holding.”').first()).toBeVisible()
   await expect(page.getByText(/by the Compliance Desk/).first()).toBeVisible()
 
   await page.getByRole('link', { name: 'Previous trading day' }).click()
   await expect(page).toHaveURL('/days/2026-11-25')
   await expect(page.getByRole('heading', { name: 'Wed 25 Nov', level: 1 })).toBeVisible()
-  await expect(page.getByTestId('trade-card')).toHaveCount(4)
+  await expect(page.getByTestId('trade-card')).toHaveCount(5)
 
   await page.getByRole('button', { name: 'GPT' }).click()
   await expect(page.getByTestId('trade-card')).toHaveCount(1)
@@ -136,7 +136,7 @@ test('the Trade Master screens: settings, costs and the briefing pack', async ({
   await expect(page.getByRole('heading', { name: 'Running · Day 3', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
   // The line-up is open to begin with; the other sections fold away.
-  await expect(page.getByRole('button', { name: 'Retire' })).toHaveCount(8)
+  await expect(page.getByRole('button', { name: 'Retire' })).toHaveCount(10)
   await expect(page.getByRole('searchbox', { name: /Find a ticker/ })).toBeHidden()
   await openSection(page, 'Stock list')
   await page.getByRole('searchbox', { name: /Find a ticker/ }).fill('nv')
@@ -330,7 +330,7 @@ test('Retire and Add a Trader open dialogs, not browser pop-ups', async ({ page 
   await expect(retire.getByRole('button', { name: /^Keep / })).toBeFocused()
   await retire.getByRole('button', { name: /^Keep / }).click()
   await expect(retire).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Retire' })).toHaveCount(8)
+  await expect(page.getByRole('button', { name: 'Retire' })).toHaveCount(10)
 
   await page.getByRole('button', { name: 'Add a Trader' }).click()
   const add = page.getByRole('dialog', { name: 'Add a Trader' })
@@ -394,7 +394,7 @@ test('on a phone: Retire stays beside each Trader, cast names sit beside their i
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/admin/settings')
   const rows = page.locator('li', { has: page.getByRole('button', { name: 'Retire' }) })
-  await expect(rows).toHaveCount(8)
+  await expect(rows).toHaveCount(10)
   for (const row of await rows.all()) {
     const name = await row.locator('span').first().boundingBox()
     const button = await row.getByRole('button', { name: 'Retire' }).boundingBox()

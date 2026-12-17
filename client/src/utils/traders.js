@@ -4,7 +4,7 @@
 /**
  * @typedef {object} TraderLike
  * @property {string} name
- * @property {string} [kind] 'ai' or 'benchmark'
+ * @property {string} [kind] 'ai', 'benchmark' or 'control' (the Coin Flip)
  * @property {number | null} [colourSlot]
  * @property {string} [colour] a CSS colour for a line that is not one Trader (a Track's average in Compare)
  * @property {'solid' | 'dotted' | 'dashdot'} [style] a chart line's style (see lineStyleOf)
@@ -15,7 +15,10 @@
  * The CSS colour of a Trader's line, mark and swatch.
  * @param {TraderLike} t
  */
-export const colourOf = (t) => (t.kind === 'benchmark' ? 'var(--color-index)' : TRADER_COLOURS[(t.colourSlot ?? 5) - 1] ?? TRADER_COLOURS[4])
+export const colourOf = (t) => (t.kind === 'benchmark' ? 'var(--color-index)'
+  // The Coin Flip is no model, so it wears no model's colour: the soft text colour, hollow mark, dotted line.
+  : t.kind === 'control' ? 'var(--color-fg-soft)'
+  : TRADER_COLOURS[(t.colourSlot ?? 5) - 1] ?? TRADER_COLOURS[4])
 
 // Spelled out in full: Tailwind only emits the theme colours it finds written
 // somewhere, so a name built at run time ("--color-trader-" + n) would leave
@@ -29,6 +32,7 @@ const TRADER_COLOURS = [
 /** @param {TraderLike} t */
 export function markOf(t) {
   if (t.kind === 'benchmark') return 'SPY'
+  if (t.kind === 'control') return 'CF'
   const model = modelName(t.name)
   const known = /** @type {Record<string, string>} */ ({ Claude: 'CL', GPT: 'GP', Gemini: 'GE', DeepSeek: 'DS' })
   return known[model] ?? model.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { day, dayRange, monthName, pct, shares, signedPct, usd } from '../../src/utils/format.js'
 import { alignHistories } from '../../src/utils/series.js'
-import { displayName, lineStyleOf, markOf, modelName } from '../../src/utils/traders.js'
+import { colourOf, displayName, lineStyleOf, markOf, modelName } from '../../src/utils/traders.js'
 
 describe('format', () => {
   it('shows micro-dollars as dollars', () => {
@@ -42,6 +42,10 @@ describe('traders', () => {
     expect(markOf({ name: 'Gemini weekly', kind: 'ai' })).toBe('GE')
     expect(markOf({ name: 'The Index', kind: 'benchmark' })).toBe('SPY')
     expect(markOf({ name: 'Mistral daily', kind: 'ai' })).toBe('MI')
+    // The Coin Flip is a control, not a model: its own mark and no model's colour.
+    expect(markOf({ name: 'Coin Flip daily', kind: 'control' })).toBe('CF')
+    expect(colourOf({ name: 'Coin Flip daily', kind: 'control', colourSlot: 1 })).toBe('var(--color-fg-soft)')
+    expect(displayName('Coin Flip weekly')).toBe('Coin Flip · Weekly')
   })
 
   it('lines up value histories on shared dates', () => {

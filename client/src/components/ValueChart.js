@@ -31,7 +31,7 @@ const token = (name) => getComputedStyle(document.documentElement).getPropertyVa
 
 /**
  * Portfolio value over time: one solid line per Trader in its colour, The
- * Index grey and dashed. Drawn with uPlot; redrawn when the look changes.
+ * Index grey and dashed, the Coin Flip soft and dotted. Drawn with uPlot; redrawn when the look changes.
  * @param {{ dates: string[], lines: Line[], label: string, height?: number, yValue?: (v: number) => string }} props
  *   yValue: how the value axis reads (default dollars, from micro-dollars)
  */
@@ -65,8 +65,8 @@ export function ValueChart({ dates, lines, label, height = 220, yValue = (v) => 
         ...lines.map((l) => ({
           label: l.name,
           stroke: l.kind === 'benchmark' ? token('--color-index') : token((l.colour ?? colourOf(l)).slice(4, -1)),
-          width: l.kind === 'benchmark' ? 2 : styleOf(l) !== 'solid' ? 2 : 2.5,
-          dash: l.kind === 'benchmark' ? [6, 5] : DASH[styleOf(l)],
+          width: l.kind === 'benchmark' || l.kind === 'control' ? 2 : styleOf(l) !== 'solid' ? 2 : 2.5,
+          dash: l.kind === 'benchmark' ? [6, 5] : l.kind === 'control' ? DASH.dotted : DASH[styleOf(l)],
           points: { show: dates.length === 1 },
           spanGaps: false,
         })),
