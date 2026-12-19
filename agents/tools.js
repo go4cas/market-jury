@@ -25,7 +25,7 @@ export function lookupTools(db, date, cutoff) {
 
   return {
     get_price_history: tool({
-      description: `Daily prices for one ticker up to the briefing pack's date, newest first, unadjusted for splits (at most ${MAX_DAYS} trading days).`,
+      description: `Daily prices for one ticker up to the briefing pack's date, newest first, unadjusted for splits and spin-offs (at most ${MAX_DAYS} trading days).`,
       inputSchema: z.object({ ticker: z.string(), days: z.number().int().min(1).max(MAX_DAYS) }),
       execute: async ({ ticker, days }) => capped(() => {
         const inst = instrument(ticker)

@@ -141,4 +141,55 @@ describe('Floor Runner', () => {
     expect(rowFor(p, 'TLT').on_menu).toBe(false)
     expect(p.prices.rows).toHaveLength(5)
   })
+
+  describe('spin-offs and big moves', () => {
+    // AAPL hands out one APLS share per share on Mon 16 Nov, worth three
+    // quarters of AAPL's price the day before, so AAPL trades at a quarter.
+    const EX = '2026-11-16'
+    /** @param {ReturnType<typeof testMarket>} m @param {{ spinBar?: boolean }} [o] */
+    const withSpinOff = (m, { spinBar = true } = {}) => {
+      const aapl = m.bars.AAPL
+      const prev = aapl.filter((b) => b.t.slice(0, 10) < EX).at(-1)
+      for (const b of aapl) if (b.t.slice(0, 10) >= EX) Object.assign(b, { o: b.o / 4, h: b.h / 4, l: b.l / 4, c: b.c / 4 })
+      if (spinBar) m.bars.APLS = [{ t: `${EX}T05:00:00Z`, o: prev.c * 0.75, h: prev.c * 0.75, l: prev.c * 0.75, c: prev.c * 0.75, v: 1000 }]
+      m.corporateActions.spin_offs = [{ source_symbol: 'AAPL', source_rate: 1, new_symbol: 'APLS', new_rate: 1, ex_date: EX, payable_date: EX, process_date: EX }]
+      return m
+    }
+
+    test('changes look through a spin-off instead of showing a crash', async () => {
+      const plainDb = testDb()
+      await runFloorRunner({ db: plainDb, alpaca: alpacaFor(testMarket()), date: '2026-11-24', menu: TEST_MENU, now: () => new Date('2026-11-24T23:00:00Z') })
+      const plain = rowFor(JSON.parse(/** @type {any} */ (plainDb.query("SELECT content FROM briefing_packs WHERE kind = 'daily'").get()).content), 'AAPL')
+
+      const result = await run('2026-11-24', alpacaFor(withSpinOff(market)))
+      expect(db.query("SELECT spin_ticker, spin_shares_micro, price_factor_micro FROM corporate_actions WHERE kind = 'spin_off'").get())
+        .toEqual({ spin_ticker: 'APLS', spin_shares_micro: 1_000_000, price_factor_micro: 250_000 })
+      const aapl = rowFor(pack('daily', '2026-11-24'), 'AAPL')
+      expect(aapl.close).toBe(plain.close / 4)
+      expect([aapl.chg_1d, aapl.chg_1w, aapl.chg_1m, aapl.chg_3m]).toEqual([plain.chg_1d, plain.chg_1w, plain.chg_1m, plain.chg_3m])
+      expect(result.unpricedSpinOffs).toBeUndefined()
+    })
+
+    test('shows no change across a spin-off it cannot price yet, and says so', async () => {
+      const result = await run('2026-11-24', alpacaFor(withSpinOff(market, { spinBar: false })))
+      const aapl = rowFor(pack('daily', '2026-11-24'), 'AAPL')
+      expect(aapl.chg_1w).toBe(1.2) // both closes are after the spin-off
+      expect(aapl.chg_1m).toBeNull()
+      expect(aapl.chg_3m).toBeNull()
+      expect(result.unpricedSpinOffs).toEqual(['AAPL'])
+    })
+
+    test('flags a close that moved more than half in a day with no split or spin-off on record', async () => {
+      const day = market.bars.MSFT.find((b) => b.t.startsWith('2026-11-24'))
+      day.c *= 0.4
+      const result = await run('2026-11-24')
+      expect(result.bigMoves).toEqual([{ ticker: 'MSFT', changePct: -60.2 }])
+    })
+
+    test('does not flag a move explained by a split or a spin-off', async () => {
+      expect((await run('2026-11-23')).bigMoves).toBeUndefined() // NVDA's 4-for-1 split
+      db = testDb()
+      expect((await run(EX, alpacaFor(withSpinOff(testMarket())))).bigMoves).toBeUndefined()
+    })
+  })
 })

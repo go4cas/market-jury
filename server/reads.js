@@ -282,7 +282,7 @@ function movers(db, date) {
     db.query(`SELECT i.ticker, b.close_micro AS now, p.close_micro AS prev FROM instruments i
               JOIN daily_bars b ON b.instrument_id = i.id AND b.date = ?
               JOIN daily_bars p ON p.instrument_id = i.id AND p.date = ?
-              WHERE i.on_menu = 1 AND NOT EXISTS (SELECT 1 FROM corporate_actions c WHERE c.instrument_id = i.id AND c.kind = 'split' AND c.ex_date = ?)`).all(date, before, date)
+              WHERE i.on_menu = 1 AND NOT EXISTS (SELECT 1 FROM corporate_actions c WHERE c.instrument_id = i.id AND c.kind IN ('split', 'spin_off') AND c.ex_date = ?)`).all(date, before, date)
   )
   const moves = rows.filter((r) => r.prev > 0).map((r) => ({ ticker: r.ticker, changePct: Math.round((r.now / r.prev - 1) * 10_000) / 100 + 0 }))
   moves.sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct) || a.ticker.localeCompare(b.ticker))

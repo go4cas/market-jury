@@ -26,6 +26,7 @@ const market = {
   corporateActions: {
     forward_splits: [{ symbol: 'AAPL', new_rate: 4, old_rate: 1, ex_date: '2026-11-30', payable_date: '2026-11-27', process_date: '2026-11-30' }],
     reverse_splits: [],
+    spin_offs: [{ source_symbol: 'AAPL', source_rate: 2, new_symbol: 'APLS', new_rate: 1, ex_date: '2026-12-01', record_date: '2026-11-24', payable_date: '2026-11-30', process_date: '2026-12-01' }],
     cash_dividends: [{ symbol: 'SPY', rate: 1.7, ex_date: '2026-12-19', payable_date: '2027-01-30', process_date: '2026-12-19', special: false, foreign: false }],
   },
 }
@@ -85,12 +86,15 @@ describe('Alpaca client', () => {
     expect(await alpaca.news(new Date('2026-11-01T00:00:00Z'), new Date('2026-12-01T00:00:00Z'), { max: 2 })).toHaveLength(2)
   })
 
-  test('reads splits and dividends', async () => {
-    const { alpaca } = client()
+  test('reads splits, spin-offs and dividends', async () => {
+    const { alpaca, fake } = client()
     expect(await alpaca.corporateActions(['AAPL', 'SPY'], '2026-11-20', '2026-12-31')).toEqual([
       { ticker: 'AAPL', kind: 'split', exDate: '2026-11-30', payDate: '2026-11-27', splitFrom: 1, splitTo: 4, cashPerShareMicro: null },
+      // Half a new share for each old one.
+      { ticker: 'AAPL', kind: 'spin_off', exDate: '2026-12-01', payDate: '2026-11-30', splitFrom: null, splitTo: null, cashPerShareMicro: null, spinTicker: 'APLS', spinSharesMicro: 500_000 },
       { ticker: 'SPY', kind: 'dividend', exDate: '2026-12-19', payDate: '2027-01-30', splitFrom: null, splitTo: null, cashPerShareMicro: 1_700_000 },
     ])
+    expect(fake.requests.find((u) => u.pathname === '/v1/corporate-actions')?.searchParams.get('types')).toContain('spin_off')
   })
 
   test('retries when Alpaca is briefly unavailable', async () => {

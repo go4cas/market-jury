@@ -141,15 +141,19 @@ export function saveNews(db, items) {
  */
 export function saveCorporateActions(db, actions) {
   const ids = instrumentIds(db)
-  const upsert = db.prepare(`INSERT INTO corporate_actions (instrument_id, kind, ex_date, pay_date, split_from, split_to, cash_per_share_micro)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+  // A spin-off's price factor is worked out later (priceSpinOffs()); a revised
+  // announcement clears it only when the new shares per old share change.
+  const upsert = db.prepare(`INSERT INTO corporate_actions (instrument_id, kind, ex_date, pay_date, split_from, split_to, cash_per_share_micro, spin_ticker, spin_shares_micro)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (instrument_id, kind, ex_date) DO UPDATE SET pay_date = excluded.pay_date, split_from = excluded.split_from,
-      split_to = excluded.split_to, cash_per_share_micro = excluded.cash_per_share_micro
+      split_to = excluded.split_to, cash_per_share_micro = excluded.cash_per_share_micro,
+      price_factor_micro = CASE WHEN spin_ticker IS excluded.spin_ticker AND spin_shares_micro IS excluded.spin_shares_micro THEN price_factor_micro END,
+      spin_ticker = excluded.spin_ticker, spin_shares_micro = excluded.spin_shares_micro
     WHERE NOT EXISTS (SELECT 1 FROM cash_ledger l WHERE l.corporate_action_id = corporate_actions.id)`)
   db.transaction(() => {
     for (const a of actions) {
       const id = ids.get(a.ticker)
-      if (id) upsert.run(id, a.kind, a.exDate, a.payDate, a.splitFrom, a.splitTo, a.cashPerShareMicro)
+      if (id) upsert.run(id, a.kind, a.exDate, a.payDate, a.splitFrom, a.splitTo, a.cashPerShareMicro, a.spinTicker ?? null, a.spinSharesMicro ?? null)
     }
   })()
 }
