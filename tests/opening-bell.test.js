@@ -112,6 +112,30 @@ describe('Opening Bell', () => {
     expect(checkBooks(db)).toEqual([])
   })
 
+  test('a spin-off pays holders the new shares\' value in cash at their opening price, once, and lowers what the holding cost', () => {
+    const t = aTrader(db)
+    decide(t, MON, [buy('AAPL', 200)]) // 1 share at $200
+    bell(TUE)
+    // Half a new share per AAPL share, opening at $150 a share.
+    db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, spin_ticker, spin_shares_micro, spin_open_micro) VALUES (?, 'spin_off', ?, 'APLS', 500000, ?)", [instrumentId(db, 'AAPL'), WED, toMicro(150)])
+    expect(bell(WED).spinOffs).toBe(1)
+    expect(bell(WED).spinOffs).toBe(0)
+    expect(db.query("SELECT amount_micro, note FROM cash_ledger WHERE kind = 'spin_off'").get())
+      .toEqual({ amount_micro: toMicro(75), note: 'AAPL spun off APLS: 0.5 APLS shares for 1 AAPL shares, paid in cash at their opening price of $150.00.' })
+    expect(cashOf(db, t)).toBe(toMicro(875))
+    expect(positionsOf(db, t)).toEqual([{ instrument_id: instrumentId(db, 'AAPL'), ticker: 'AAPL', quantity_micro: 1_000_000, cost_basis_micro: toMicro(125) }])
+    expect(checkBooks(db)).toEqual([])
+  })
+
+  test('a spin-off with no opening price for the new shares pays nothing and says so', () => {
+    const t = aTrader(db)
+    decide(t, MON, [buy('AAPL', 200)])
+    bell(TUE)
+    db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, spin_ticker, spin_shares_micro) VALUES (?, 'spin_off', ?, 'APLS', 1000000)", [instrumentId(db, 'AAPL'), WED])
+    expect(bell(WED)).toMatchObject({ spinOffs: 0, unpaidSpinOffs: ['APLS'] })
+    expect(cashOf(db, t)).toBe(toMicro(800))
+  })
+
   test('pays a dividend to whoever held the stock at the close before the ex-date, once', () => {
     const t = aTrader(db)
     decide(t, MON, [buy('SPY', 150)])

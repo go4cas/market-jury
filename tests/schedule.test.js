@@ -34,12 +34,12 @@ const model = new MockLanguageModelV4({
   },
 })
 
-/** @param {{ failFirst?: number }} [options] */
-const context = (options = {}) => ({
+/** @param {{ failFirst?: number }} [options] @param {ReturnType<typeof testMarket>} [market] */
+const context = (options = {}, market = testMarket()) => ({
   db,
   now,
   menu: TEST_MENU,
-  alpaca: createAlpaca({ keyId: 'k', secretKey: 's', fetch: fakeAlpacaFetch(testMarket(), { pageSize: 500, ...options }).fetch, sleep: async () => {}, now }),
+  alpaca: createAlpaca({ keyId: 'k', secretKey: 's', fetch: fakeAlpacaFetch(market, { pageSize: 500, ...options }).fetch, sleep: async () => {}, now }),
   languageModel: () => model,
   sleep: async () => {},
 })
@@ -259,6 +259,25 @@ describe('keeping the days in order', () => {
     expect(db.query(held).all(aapl))
       .toEqual(before.map((/** @type {any} */ p) => ({ ...p, quantity_micro: p.quantity_micro * 2 })))
     expect(db.query("SELECT COUNT(*) AS n FROM cash_ledger WHERE kind IN ('split', 'dividend') AND trader_id IN (SELECT id FROM traders WHERE kind <> 'control')").get()).toEqual({ n: before.length * 2 })
+  })
+})
+
+describe('spin-offs at the open', () => {
+  test('the Opening Bell fetches the new shares\' opening price and pays holders in cash', async () => {
+    startOnMonday()
+    at('2026-11-23T22:00:00Z')
+    await tick(context())
+    at('2026-11-24T15:00:00Z')
+    await tick(context())
+    const spy = /** @type {{ id: number }} */ (db.query("SELECT id FROM instruments WHERE ticker = 'SPY'").get()).id
+    db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, spin_ticker, spin_shares_micro) VALUES (?, 'spin_off', '2026-11-25', 'SPUN', 1000000)", [spy])
+    const market = testMarket()
+    market.bars.SPUN = [{ t: '2026-11-25T05:00:00Z', o: 10, h: 11, l: 9, c: 10.5, v: 1000 }]
+    at('2026-11-25T15:00:00Z')
+    const bell = (await tick(context({}, market))).find((r) => r.step === 'opening-bell' && r.date === '2026-11-25')
+    expect(bell?.note).toMatch(/paid \d+ spin-off holdings? in cash/)
+    expect(db.query("SELECT spin_open_micro FROM corporate_actions WHERE kind = 'spin_off'").get()).toEqual({ spin_open_micro: 10_000_000 })
+    expect(db.query("SELECT COUNT(*) AS n FROM cash_ledger l JOIN traders t ON t.id = l.trader_id WHERE l.kind = 'spin_off' AND t.kind = 'benchmark'").get()).toEqual({ n: 1 })
   })
 })
 
