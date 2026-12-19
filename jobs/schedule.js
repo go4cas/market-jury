@@ -169,8 +169,8 @@ export const STEPS = /** @type {Step[]} */ ([
       if (problems.length) throw new Error(`The books don't balance: ${problems.join(' ')}`)
       closeOfDay(db, date)
       awardBadgesAtClose(db, date)
-      // Kept on the step so the weekly review sees when news was cut short.
-      return r.newsCapped ? `News was capped in ${r.newsCapped} ${r.newsCapped === 1 ? 'hour' : 'hours'}: some headlines from ${r.newsCapped === 1 ? 'that hour' : 'those hours'} were not stored.` : null
+      // Kept on the step so the weekly review sees when news was cut short or a price looks wrong.
+      return floorRunnerNote(r)
     },
   },
   { name: 'daily-traders', due: floorRunnerDue, after: ['floor-runner'], trading: true, run: (ctx, date) => runTraders(ctx, date, 'daily') },
@@ -340,4 +340,23 @@ export function startScheduler(ctx) {
   pass()
   const timer = setInterval(pass, MINUTE)
   return () => clearInterval(timer)
+}
+
+/**
+ * The Floor Runner's step note: what the Trade Master and the weekly review should check.
+ * @param {{ newsCapped?: number, unpricedSpinOffs?: string[], bigMoves?: Array<{ ticker: string, changePct: number }> }} r
+ * @returns {string | null}
+ */
+export function floorRunnerNote({ newsCapped, unpricedSpinOffs, bigMoves }) {
+  const pct = (/** @type {number} */ n) => `${n > 0 ? '+' : '−'}${Math.abs(n)}%`
+  const notes = [
+    newsCapped ? `News was capped in ${newsCapped} ${newsCapped === 1 ? 'hour' : 'hours'}: some headlines from ${newsCapped === 1 ? 'that hour' : 'those hours'} were not stored.` : '',
+    bigMoves?.length
+      ? `These prices moved by more than half in a day with no stock split or spin-off on record, so their changes in the briefing pack may be wrong: ${bigMoves.map((m) => `${m.ticker} (${pct(m.changePct)})`).join(', ')}. Check the news for a split, spin-off or buyout.`
+      : '',
+    unpricedSpinOffs?.length
+      ? `The Floor Runner couldn't price the spin-off for ${unpricedSpinOffs.join(', ')} yet (no first close for the new shares), so the briefing pack shows no change across it.`
+      : '',
+  ].filter(Boolean)
+  return notes.length ? notes.join(' ') : null
 }

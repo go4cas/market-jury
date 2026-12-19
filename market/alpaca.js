@@ -35,12 +35,14 @@ const MAX_PAGES = 500
  *
  * @typedef {object} CorporateAction
  * @property {string} ticker
- * @property {'split' | 'dividend'} kind
+ * @property {'split' | 'dividend' | 'spin_off'} kind
  * @property {string} exDate
  * @property {string | null} payDate
  * @property {number | null} splitFrom
  * @property {number | null} splitTo
  * @property {number | null} cashPerShareMicro
+ * @property {string | null} [spinTicker] a spin-off's new company
+ * @property {number | null} [spinSharesMicro] new shares per old share, in micro-shares
  *
  * @typedef {ReturnType<typeof createAlpaca>} Alpaca
  */
@@ -189,7 +191,7 @@ export function createAlpaca({
     },
 
     /**
-     * Splits and cash dividends with an ex-date in the range.
+     * Splits, spin-offs and cash dividends with an ex-date in the range.
      * @param {string[]} tickers
      * @param {string} start
      * @param {string} end
@@ -201,7 +203,7 @@ export function createAlpaca({
       for (let i = 0; i < tickers.length; i += SYMBOLS_PER_REQUEST) {
         const symbols = tickers.slice(i, i + SYMBOLS_PER_REQUEST).join(',')
         const pages = await allPages(async (page_token) => {
-          const body = await get(dataUrl, '/v1/corporate-actions', { symbols, types: 'forward_split,reverse_split,cash_dividend', start, end, limit: 1000, page_token })
+          const body = await get(dataUrl, '/v1/corporate-actions', { symbols, types: 'forward_split,reverse_split,spin_off,cash_dividend', start, end, limit: 1000, page_token })
           const actions = body.corporate_actions ?? {}
           const splits = [...(actions.forward_splits ?? []), ...(actions.reverse_splits ?? [])].map((/** @type {any} */ s) => ({
             ticker: s.symbol, kind: /** @type {const} */ ('split'), exDate: s.ex_date, payDate: s.payable_date ?? null,
@@ -211,7 +213,12 @@ export function createAlpaca({
             ticker: d.symbol, kind: /** @type {const} */ ('dividend'), exDate: d.ex_date, payDate: d.payable_date ?? null,
             splitFrom: null, splitTo: null, cashPerShareMicro: toMicro(d.rate),
           }))
-          return { items: [...splits, ...dividends], next: body.next_page_token }
+          const spinOffs = (actions.spin_offs ?? []).map((/** @type {any} */ s) => ({
+            ticker: s.source_symbol, kind: /** @type {const} */ ('spin_off'), exDate: s.ex_date, payDate: s.payable_date ?? null,
+            splitFrom: null, splitTo: null, cashPerShareMicro: null,
+            spinTicker: s.new_symbol, spinSharesMicro: Math.round((s.new_rate / s.source_rate) * 1_000_000),
+          }))
+          return { items: [...splits, ...spinOffs, ...dividends], next: body.next_page_token }
         })
         out.push(...pages)
       }

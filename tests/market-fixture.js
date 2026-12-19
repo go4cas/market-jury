@@ -58,6 +58,7 @@ export function testMarket() {
   const corporateActions = {
     forward_splits: [{ symbol: 'NVDA', new_rate: 4, old_rate: 1, ex_date: '2026-11-23', payable_date: '2026-11-20', process_date: '2026-11-23' }],
     reverse_splits: [],
+    spin_offs: /** @type {any[]} */ ([]),
     cash_dividends: [{ symbol: 'SPY', rate: 1.75, ex_date: '2026-12-18', payable_date: '2027-01-30', process_date: '2026-12-18' }],
   }
   return { calendar, bars, news, corporateActions }

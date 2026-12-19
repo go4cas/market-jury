@@ -7,7 +7,7 @@
  * @property {Array<{ date: string, open: string, close: string }>} calendar
  * @property {Record<string, Array<{ t: string, o: number, h: number, l: number, c: number, v: number }>>} bars
  * @property {Array<{ id: number, headline: string, summary: string, source: string, url: string, created_at: string, symbols: string[] }>} news
- * @property {{ forward_splits?: any[], reverse_splits?: any[], cash_dividends?: any[] }} corporateActions
+ * @property {{ forward_splits?: any[], reverse_splits?: any[], cash_dividends?: any[], spin_offs?: any[] }} corporateActions
  */
 
 /**
@@ -60,7 +60,7 @@ export function fakeAlpacaFetch(market, { pageSize = 3, failFirst = 0 } = {}) {
         const symbols = new Set((q.get('symbols') ?? '').split(','))
         /** @type {Record<string, any[]>} */
         const out = {}
-        for (const [type, list] of Object.entries(market.corporateActions)) out[type] = list.filter((a) => symbols.has(a.symbol))
+        for (const [type, list] of Object.entries(market.corporateActions)) out[type] = list.filter((a) => symbols.has(a.symbol ?? a.source_symbol))
         return Response.json({ corporate_actions: out, next_page_token: null })
       }
       default:

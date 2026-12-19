@@ -3,7 +3,7 @@ import { MockLanguageModelV4 } from 'ai/test'
 import { createAlpaca } from '../market/alpaca.js'
 import { saveCalendar } from '../market/store.js'
 import { dryRun, pauseExperiment, resumeExperiment, seedLineUp, startExperiment } from '../jobs/experiment.js'
-import { dueSteps, rerunStep, tick } from '../jobs/schedule.js'
+import { dueSteps, floorRunnerNote, rerunStep, tick } from '../jobs/schedule.js'
 import { fakeAlpacaFetch } from './fake-alpaca.js'
 import { calendar2026, testMarket, TEST_MENU } from './market-fixture.js'
 import { testDb } from './helpers.js'
@@ -311,4 +311,13 @@ describe('the dry run', () => {
     expect(db.query('SELECT COUNT(*) AS n FROM traders WHERE started_on IS NULL').get()).toEqual({ n: 10 })
     expect(seedLineUp(db, clock)).toBe(0)
   })
+})
+
+test("the Floor Runner's note names prices to check, in plain words", () => {
+  expect(floorRunnerNote({})).toBeNull()
+  expect(floorRunnerNote({ newsCapped: 1 })).toBe('News was capped in 1 hour: some headlines from that hour were not stored.')
+  const note = floorRunnerNote({ bigMoves: [{ ticker: 'CTVA', changePct: -84.3 }], unpricedSpinOffs: ['CTVA'] })
+  expect(note).toContain('moved by more than half in a day with no stock split or spin-off on record')
+  expect(note).toContain('CTVA (−84.3%)')
+  expect(note).toContain("couldn't price the spin-off for CTVA")
 })
