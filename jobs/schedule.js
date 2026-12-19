@@ -151,8 +151,20 @@ export const STEPS = /** @type {Step[]} */ ([
       // Splits and dividends from opens that were skipped (a pause) are applied at this one.
       const { start_date: startDate } = /** @type {{ start_date: string }} */ (db.query('SELECT start_date FROM settings WHERE id = 1').get())
       const lastRung = /** @type {{ d: string | null }} */ (db.query("SELECT MAX(trading_date) AS d FROM step_runs WHERE step = 'opening-bell' AND status = 'succeeded' AND trading_date < ?").get(date)).d
-      const r = ringOpeningBell(db, { date, now: now(), since: lastRung ?? startDate })
-      return `Filled ${r.filled} orders${r.scaled ? `, scaled down ${r.scaled}` : ''}${r.cancelled ? `, cancelled ${r.cancelled}` : ''}.`
+      const since = lastRung ?? startDate
+      // A spin-off someone holds is paid at the new shares' opening price on its ex-date.
+      const spinOffs = /** @type {Array<{ id: number, ex_date: string, spin_ticker: string }>} */ (
+        db.query(`SELECT c.id, c.ex_date, c.spin_ticker FROM corporate_actions c
+                  WHERE c.kind = 'spin_off' AND c.spin_open_micro IS NULL AND c.spin_ticker IS NOT NULL AND c.ex_date > ? AND c.ex_date <= ?
+                  AND EXISTS (SELECT 1 FROM positions p WHERE p.instrument_id = c.instrument_id AND p.quantity_micro > 0)`).all(since, date)
+      )
+      for (const s of spinOffs) {
+        const bar = (await alpaca.dailyBars([s.spin_ticker], s.ex_date, s.ex_date)).find((b) => b.date === s.ex_date)
+        if (bar) db.run('UPDATE corporate_actions SET spin_open_micro = ? WHERE id = ?', [bar.openMicro, s.id])
+      }
+      const r = ringOpeningBell(db, { date, now: now(), since })
+      const unpaid = r.unpaidSpinOffs?.length ? ` There was no opening price for ${r.unpaidSpinOffs.join(', ')}, so holders weren't paid for those spin-off shares.` : ''
+      return `Filled ${r.filled} orders${r.scaled ? `, scaled down ${r.scaled}` : ''}${r.cancelled ? `, cancelled ${r.cancelled}` : ''}${r.spinOffs ? `, paid ${r.spinOffs} spin-off ${r.spinOffs === 1 ? 'holding' : 'holdings'} in cash` : ''}.${unpaid}`
     },
   },
   {

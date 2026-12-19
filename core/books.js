@@ -1,6 +1,6 @@
 // Replaying a Trader's history. Positions are a running total kept by the
 // Opening Bell; this rebuilds them from scratch, from fills and recorded
-// splits, to check the running totals and to answer questions the totals
+// splits and spin-offs, to check the running totals and to answer questions the totals
 // can't, such as when a position was opened or what it cost before a buy.
 import { mulDiv } from './money.js'
 import { cashOf, costAfterSale, positionsOf } from './portfolio.js'
@@ -33,11 +33,11 @@ import { cashOf, costAfterSale, positionsOf } from './portfolio.js'
  * @returns {{ lots: Map<number, Lot>, fills: FillEvent[] }}
  */
 export function replay(db, traderId, through = '9999-12-31') {
-  // Splits happen before the open, so on the same date they come before fills.
-  const events = /** @type {Array<{ type: 'split' | 'fill', date: string, id: number, instrument_id: number, side: 'buy' | 'sell' | null, price_micro: number | null, quantity_micro: number | null, amount_micro: number | null, split_from: number | null, split_to: number | null }>} */ (
-    db.query(`SELECT 'split' AS type, l.trading_date AS date, l.id, c.instrument_id, NULL AS side, NULL AS price_micro, NULL AS quantity_micro, NULL AS amount_micro, c.split_from, c.split_to, 0 AS rank
+  // Splits and spin-offs happen before the open, so on the same date they come before fills.
+  const events = /** @type {Array<{ type: 'split' | 'spin_off' | 'fill', date: string, id: number, instrument_id: number, side: 'buy' | 'sell' | null, price_micro: number | null, quantity_micro: number | null, amount_micro: number | null, split_from: number | null, split_to: number | null }>} */ (
+    db.query(`SELECT l.kind AS type, l.trading_date AS date, l.id, c.instrument_id, NULL AS side, NULL AS price_micro, NULL AS quantity_micro, l.amount_micro, c.split_from, c.split_to, 0 AS rank
               FROM cash_ledger l JOIN corporate_actions c ON c.id = l.corporate_action_id
-              WHERE l.trader_id = ?1 AND l.kind = 'split' AND l.trading_date <= ?2
+              WHERE l.trader_id = ?1 AND l.kind IN ('split', 'spin_off') AND l.trading_date <= ?2
               UNION ALL
               SELECT 'fill', trading_date, id, instrument_id, side, price_micro, quantity_micro, amount_micro, NULL, NULL, 1
               FROM fills WHERE trader_id = ?1 AND trading_date <= ?2
@@ -51,6 +51,11 @@ export function replay(db, traderId, through = '9999-12-31') {
     const lot = lots.get(e.instrument_id)
     if (e.type === 'split') {
       if (lot) lot.quantity_micro = mulDiv(lot.quantity_micro, /** @type {number} */ (e.split_to), /** @type {number} */ (e.split_from))
+      continue
+    }
+    if (e.type === 'spin_off') {
+      // The cash paid for the new shares comes off what the holding cost.
+      if (lot) lot.cost_basis_micro = Math.max(0, lot.cost_basis_micro - /** @type {number} */ (e.amount_micro))
       continue
     }
     const qty = /** @type {number} */ (e.quantity_micro)

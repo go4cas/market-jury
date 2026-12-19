@@ -1,5 +1,6 @@
 // The Opening Bell: fills queued orders at the official opening price of their
-// fill date. Before any fill, the day's stock splits change share counts and
+// fill date. Before any fill, the day's stock splits change share counts,
+// spin-offs are paid in cash (the new shares at their opening price), and
 // dividends are paid to whoever held the stock at the previous close. Sells
 // fill before buys so their proceeds can pay for purchases; a buy that no
 // longer fits the cash or the position cap after a price gap is scaled down,
@@ -27,6 +28,8 @@ const INDEX_MIN_BUY_MICRO = 1_000_000
  * @property {number} cancelled
  * @property {number} splits Trader positions adjusted for a split
  * @property {number} dividends dividend payments credited
+ * @property {number} spinOffs spin-off payments credited
+ * @property {string[]} [unpaidSpinOffs] new tickers with no opening price, so holders weren't paid
  * @property {number[]} retired Traders that finished retiring
  */
 
@@ -40,10 +43,11 @@ export function ringOpeningBell(db, { date, now, since }) {
   const at = now.toISOString()
   const after = since ?? previousTradingDay(db, date) ?? new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
   /** @type {BellResult} */
-  const result = { filled: 0, scaled: 0, cancelled: 0, splits: 0, dividends: 0, retired: [] }
+  const result = { filled: 0, scaled: 0, cancelled: 0, splits: 0, dividends: 0, spinOffs: 0, retired: [] }
 
   db.transaction(() => {
     result.splits = applySplits(db, after, date, at)
+    paySpinOffs(db, after, date, at, result)
     result.dividends = payDividends(db, after, date, at)
 
     const traders = /** @type {Array<{ trader_id: number }>} */ (
@@ -101,6 +105,45 @@ function applySplits(db, after, date, at) {
     }
   }
   return applied
+}
+
+/**
+ * A spin-off hands holders shares of a new company, which isn't on the stock
+ * menu, so the Opening Bell pays them in cash at the new shares' opening price
+ * on the ex-date. What the holding cost goes down by the cash paid (never
+ * below zero), since part of what was paid has come back.
+ * @param {Database} db
+ * @param {string} after ex-dates after this day...
+ * @param {string} date ...up to this one
+ * @param {string} at
+ * @param {BellResult} result
+ */
+function paySpinOffs(db, after, date, at, result) {
+  const spinOffs = /** @type {Array<{ id: number, instrument_id: number, ticker: string, spin_ticker: string, spin_shares_micro: number, spin_open_micro: number | null }>} */ (
+    db.query(`SELECT c.id, c.instrument_id, i.ticker, c.spin_ticker, c.spin_shares_micro, c.spin_open_micro FROM corporate_actions c JOIN instruments i ON i.id = c.instrument_id
+              WHERE c.kind = 'spin_off' AND c.ex_date > ? AND c.ex_date <= ? AND c.spin_shares_micro > 0 ORDER BY c.ex_date, c.id`).all(after, date)
+  )
+  for (const s of spinOffs) {
+    const holders = /** @type {Array<{ trader_id: number, quantity_micro: number, cost_basis_micro: number }>} */ (
+      db.query(`SELECT trader_id, quantity_micro, cost_basis_micro FROM positions p WHERE instrument_id = ? AND quantity_micro > 0
+                AND NOT EXISTS (SELECT 1 FROM cash_ledger l WHERE l.trader_id = p.trader_id AND l.corporate_action_id = ?)`).all(s.instrument_id, s.id)
+    )
+    if (!holders.length) continue
+    if (!s.spin_open_micro) {
+      ;(result.unpaidSpinOffs ??= []).push(s.spin_ticker)
+      continue
+    }
+    for (const h of holders) {
+      const received = mulDiv(h.quantity_micro, s.spin_shares_micro, 1_000_000)
+      const amount = valueOf(received, s.spin_open_micro)
+      db.run("UPDATE positions SET cost_basis_micro = ? WHERE trader_id = ? AND instrument_id = ? AND direction = 'long'", [Math.max(0, h.cost_basis_micro - amount), h.trader_id, s.instrument_id])
+      db.run("INSERT INTO cash_ledger (trader_id, kind, amount_micro, trading_date, corporate_action_id, note, created_at) VALUES (?, 'spin_off', ?, ?, ?, ?, ?)", [
+        h.trader_id, amount, date, s.id,
+        `${s.ticker} spun off ${s.spin_ticker}: ${shares(received)} ${s.spin_ticker} shares for ${shares(h.quantity_micro)} ${s.ticker} shares, paid in cash at their opening price of ${usd(s.spin_open_micro)}.`, at,
+      ])
+      result.spinOffs++
+    }
+  }
 }
 
 /**
