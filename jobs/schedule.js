@@ -152,19 +152,24 @@ export const STEPS = /** @type {Step[]} */ ([
       const { start_date: startDate } = /** @type {{ start_date: string }} */ (db.query('SELECT start_date FROM settings WHERE id = 1').get())
       const lastRung = /** @type {{ d: string | null }} */ (db.query("SELECT MAX(trading_date) AS d FROM step_runs WHERE step = 'opening-bell' AND status = 'succeeded' AND trading_date < ?").get(date)).d
       const since = lastRung ?? startDate
-      // A spin-off someone holds is paid at the new shares' opening price on its ex-date.
+      // A spin-off someone holds is paid at the new shares' opening price on its ex-date; one held
+      // from an earlier open (no price then) gets another try. A new ticker equal to the parent's is never asked for.
       const spinOffs = /** @type {Array<{ id: number, ex_date: string, spin_ticker: string }>} */ (
-        db.query(`SELECT c.id, c.ex_date, c.spin_ticker FROM corporate_actions c
-                  WHERE c.kind = 'spin_off' AND c.spin_open_micro IS NULL AND c.spin_ticker IS NOT NULL AND c.ex_date > ? AND c.ex_date <= ?
-                  AND EXISTS (SELECT 1 FROM positions p WHERE p.instrument_id = c.instrument_id AND p.quantity_micro > 0)`).all(since, date)
+        db.query(`SELECT c.id, c.ex_date, c.spin_ticker FROM corporate_actions c JOIN instruments i ON i.id = c.instrument_id
+                  WHERE c.kind = 'spin_off' AND c.spin_open_micro IS NULL AND c.spin_ticker IS NOT NULL AND c.spin_ticker <> i.ticker AND c.ex_date <= ?2
+                  AND ((c.ex_date > ?1 AND EXISTS (SELECT 1 FROM positions p WHERE p.instrument_id = c.instrument_id AND p.quantity_micro > 0))
+                    OR EXISTS (SELECT 1 FROM spin_off_holds h WHERE h.corporate_action_id = c.id
+                               AND NOT EXISTS (SELECT 1 FROM cash_ledger l WHERE l.trader_id = h.trader_id AND l.corporate_action_id = c.id)))`).all(since, date)
       )
       for (const s of spinOffs) {
         const bar = (await alpaca.dailyBars([s.spin_ticker], s.ex_date, s.ex_date)).find((b) => b.date === s.ex_date)
         if (bar) db.run('UPDATE corporate_actions SET spin_open_micro = ? WHERE id = ?', [bar.openMicro, s.id])
       }
       const r = ringOpeningBell(db, { date, now: now(), since })
-      const unpaid = r.unpaidSpinOffs?.length ? ` There was no opening price for ${r.unpaidSpinOffs.join(', ')}, so holders weren't paid for those spin-off shares.` : ''
-      return `Filled ${r.filled} orders${r.scaled ? `, scaled down ${r.scaled}` : ''}${r.cancelled ? `, cancelled ${r.cancelled}` : ''}${r.spinOffs ? `, paid ${r.spinOffs} spin-off ${r.spinOffs === 1 ? 'holding' : 'holdings'} in cash` : ''}.${unpaid}`
+      const held = r.heldSpinOffs?.length
+        ? ` There is no opening price yet for the shares ${r.heldSpinOffs.join(', ')} spun off (or no ticker for them on record), so holders' payment is held and will be paid at a later open. Check the spin-off's record.`
+        : ''
+      return `Filled ${r.filled} orders${r.scaled ? `, scaled down ${r.scaled}` : ''}${r.cancelled ? `, cancelled ${r.cancelled}` : ''}${r.spinOffs ? `, paid ${r.spinOffs} spin-off ${r.spinOffs === 1 ? 'holding' : 'holdings'} in cash` : ''}.${held}`
     },
   },
   {

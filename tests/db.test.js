@@ -182,4 +182,22 @@ describe('migrations', () => {
     db.run(readFileSync(new URL('../db/migrations/0020_spin_off_cash_2026_12_21.sql', import.meta.url), 'utf8').replace(/^ALTER TABLE.*$/m, ''))
     expect(db.query('SELECT effective_on, area FROM platform_changes WHERE pr_number = 60').all()).toEqual([{ effective_on: '2026-12-21', area: 'Rules' }])
   })
+
+  test('the 28 Dec weekend batch corrects Flex\'s spin-off to Axiom (AXM), adds spin-off holds, and logs it for an experiment already running', () => {
+    const db = openDb(':memory:')
+    migrate(db)
+    expect(db.query("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'spin_off_holds'").get()).toEqual({ n: 1 })
+    db.run("UPDATE settings SET start_date = '2026-10-05' WHERE id = 1")
+    db.run("INSERT INTO instruments (ticker, name, added_on) VALUES ('FLEX', 'Flex Ltd.', '2026-09-30'), ('XYZ', 'Example', '2026-09-30')")
+    db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, pay_date, spin_ticker, spin_shares_micro) SELECT id, 'spin_off', '2027-01-04', '2027-01-04', 'FLEX', 1000000 FROM instruments WHERE ticker = 'FLEX'")
+    db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, spin_ticker, spin_shares_micro, spin_open_micro) SELECT id, 'spin_off', '2027-02-01', 'XYZ', 1000000, 5 FROM instruments WHERE ticker = 'XYZ'")
+    db.run("DROP TABLE spin_off_holds")
+    db.run("DELETE FROM schema_migrations WHERE name = '0021_flex_spin_off_2026_12_28.sql'")
+    expect(migrate(db)).toEqual(['0021_flex_spin_off_2026_12_28.sql'])
+    expect(db.query("SELECT i.ticker, c.spin_ticker, c.spin_shares_micro, c.price_factor_micro, c.spin_open_micro FROM corporate_actions c JOIN instruments i ON i.id = c.instrument_id WHERE c.kind = 'spin_off' ORDER BY i.ticker").all()).toEqual([
+      { ticker: 'FLEX', spin_ticker: 'AXM', spin_shares_micro: 1_000_000, price_factor_micro: null, spin_open_micro: null },
+      { ticker: 'XYZ', spin_ticker: null, spin_shares_micro: 1_000_000, price_factor_micro: null, spin_open_micro: null },
+    ])
+    expect(db.query('SELECT effective_on, area FROM platform_changes WHERE pr_number = 61').all()).toEqual([{ effective_on: '2026-12-28', area: 'Rules' }])
+  })
 })

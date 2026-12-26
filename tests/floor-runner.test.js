@@ -179,6 +179,21 @@ describe('Floor Runner', () => {
       expect(result.unpricedSpinOffs).toEqual(['AAPL'])
     })
 
+    test('refuses a spin-off whose new ticker is the parent\'s own, and keeps a corrected one', async () => {
+      const m = withSpinOff(market)
+      m.corporateActions.spin_offs[0].new_symbol = 'AAPL'
+      const spin = "SELECT spin_ticker, price_factor_micro FROM corporate_actions WHERE kind = 'spin_off'"
+      const result = await run('2026-11-24', alpacaFor(m))
+      expect(db.query(spin).get()).toEqual({ spin_ticker: null, price_factor_micro: null })
+      expect(result.unpricedSpinOffs).toEqual(['AAPL'])
+      // Corrected by hand (as a migration would), then the same bad answer again the next evening.
+      db.run("UPDATE corporate_actions SET spin_ticker = 'APLS' WHERE kind = 'spin_off'")
+      db.run("DELETE FROM briefing_packs")
+      const again = await run('2026-11-24', alpacaFor(m))
+      expect(db.query(spin).get()).toEqual({ spin_ticker: 'APLS', price_factor_micro: 250_000 })
+      expect(again.unpricedSpinOffs).toBeUndefined()
+    })
+
     test('flags a close that moved more than half in a day with no split or spin-off on record', async () => {
       const day = market.bars.MSFT.find((b) => b.t.startsWith('2026-11-24'))
       day.c *= 0.4

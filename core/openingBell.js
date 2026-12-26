@@ -29,7 +29,7 @@ const INDEX_MIN_BUY_MICRO = 1_000_000
  * @property {number} splits Trader positions adjusted for a split
  * @property {number} dividends dividend payments credited
  * @property {number} spinOffs spin-off payments credited
- * @property {string[]} [unpaidSpinOffs] new tickers with no opening price, so holders weren't paid
+ * @property {string[]} [heldSpinOffs] parents whose spin-off payment is held (no opening price or no real ticker for the new shares yet)
  * @property {number[]} retired Traders that finished retiring
  */
 
@@ -112,6 +112,11 @@ function applySplits(db, after, date, at) {
  * menu, so the Opening Bell pays them in cash at the new shares' opening price
  * on the ex-date. What the holding cost goes down by the cash paid (never
  * below zero), since part of what was paid has come back.
+ *
+ * Without that price, or without a real ticker for the new shares (one equal
+ * to the parent's is a data error), nothing is guessed: who held the parent
+ * that morning, and how many shares, is held in spin_off_holds and paid at the
+ * first later open that has the price, even if the holding was sold since.
  * @param {Database} db
  * @param {string} after ex-dates after this day...
  * @param {string} date ...up to this one
@@ -119,30 +124,36 @@ function applySplits(db, after, date, at) {
  * @param {BellResult} result
  */
 function paySpinOffs(db, after, date, at, result) {
-  const spinOffs = /** @type {Array<{ id: number, instrument_id: number, ticker: string, spin_ticker: string, spin_shares_micro: number, spin_open_micro: number | null }>} */ (
-    db.query(`SELECT c.id, c.instrument_id, i.ticker, c.spin_ticker, c.spin_shares_micro, c.spin_open_micro FROM corporate_actions c JOIN instruments i ON i.id = c.instrument_id
-              WHERE c.kind = 'spin_off' AND c.ex_date > ? AND c.ex_date <= ? AND c.spin_shares_micro > 0 ORDER BY c.ex_date, c.id`).all(after, date)
+  const due = /** @type {Array<{ id: number, instrument_id: number }>} */ (
+    db.query(`SELECT id, instrument_id FROM corporate_actions WHERE kind = 'spin_off' AND ex_date > ? AND ex_date <= ? AND spin_shares_micro > 0 ORDER BY ex_date, id`).all(after, date)
   )
-  for (const s of spinOffs) {
-    const holders = /** @type {Array<{ trader_id: number, quantity_micro: number, cost_basis_micro: number }>} */ (
-      db.query(`SELECT trader_id, quantity_micro, cost_basis_micro FROM positions p WHERE instrument_id = ? AND quantity_micro > 0
-                AND NOT EXISTS (SELECT 1 FROM cash_ledger l WHERE l.trader_id = p.trader_id AND l.corporate_action_id = ?)`).all(s.instrument_id, s.id)
-    )
-    if (!holders.length) continue
-    if (!s.spin_open_micro) {
-      ;(result.unpaidSpinOffs ??= []).push(s.spin_ticker)
+  // Today's holders of each spin-off due today, not yet paid or held.
+  const hold = db.prepare(`INSERT INTO spin_off_holds (corporate_action_id, trader_id, quantity_micro, held_on)
+    SELECT ?1, trader_id, quantity_micro, ?3 FROM positions p WHERE instrument_id = ?2 AND quantity_micro > 0
+      AND NOT EXISTS (SELECT 1 FROM cash_ledger l WHERE l.trader_id = p.trader_id AND l.corporate_action_id = ?1)
+    ON CONFLICT DO NOTHING`)
+  for (const s of due) hold.run(s.id, s.instrument_id, date)
+
+  const owed = /** @type {Array<{ id: number, instrument_id: number, ticker: string, spin_ticker: string | null, spin_shares_micro: number, spin_open_micro: number | null, trader_id: number, quantity_micro: number }>} */ (
+    db.query(`SELECT c.id, c.instrument_id, i.ticker, c.spin_ticker, c.spin_shares_micro, c.spin_open_micro, h.trader_id, h.quantity_micro
+              FROM spin_off_holds h JOIN corporate_actions c ON c.id = h.corporate_action_id JOIN instruments i ON i.id = c.instrument_id
+              WHERE c.ex_date <= ? AND NOT EXISTS (SELECT 1 FROM cash_ledger l WHERE l.trader_id = h.trader_id AND l.corporate_action_id = c.id)
+              ORDER BY c.ex_date, c.id, h.trader_id`).all(date)
+  )
+  for (const o of owed) {
+    if (!o.spin_ticker || o.spin_ticker === o.ticker || !o.spin_open_micro) {
+      const held = (result.heldSpinOffs ??= [])
+      if (!held.includes(o.ticker)) held.push(o.ticker)
       continue
     }
-    for (const h of holders) {
-      const received = mulDiv(h.quantity_micro, s.spin_shares_micro, 1_000_000)
-      const amount = valueOf(received, s.spin_open_micro)
-      db.run("UPDATE positions SET cost_basis_micro = ? WHERE trader_id = ? AND instrument_id = ? AND direction = 'long'", [Math.max(0, h.cost_basis_micro - amount), h.trader_id, s.instrument_id])
-      db.run("INSERT INTO cash_ledger (trader_id, kind, amount_micro, trading_date, corporate_action_id, note, created_at) VALUES (?, 'spin_off', ?, ?, ?, ?, ?)", [
-        h.trader_id, amount, date, s.id,
-        `${s.ticker} spun off ${s.spin_ticker}: ${shares(received)} ${s.spin_ticker} shares for ${shares(h.quantity_micro)} ${s.ticker} shares, paid in cash at their opening price of ${usd(s.spin_open_micro)}.`, at,
-      ])
-      result.spinOffs++
-    }
+    const received = mulDiv(o.quantity_micro, o.spin_shares_micro, 1_000_000)
+    const amount = valueOf(received, o.spin_open_micro)
+    db.run("UPDATE positions SET cost_basis_micro = MAX(0, cost_basis_micro - ?) WHERE trader_id = ? AND instrument_id = ? AND direction = 'long'", [amount, o.trader_id, o.instrument_id])
+    db.run("INSERT INTO cash_ledger (trader_id, kind, amount_micro, trading_date, corporate_action_id, note, created_at) VALUES (?, 'spin_off', ?, ?, ?, ?, ?)", [
+      o.trader_id, amount, date, o.id,
+      `${o.ticker} spun off ${o.spin_ticker}: ${shares(received)} ${o.spin_ticker} shares for ${shares(o.quantity_micro)} ${o.ticker} shares, paid in cash at their opening price of ${usd(o.spin_open_micro)}.`, at,
+    ])
+    result.spinOffs++
   }
 }
 

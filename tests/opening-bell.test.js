@@ -127,13 +127,53 @@ describe('Opening Bell', () => {
     expect(checkBooks(db)).toEqual([])
   })
 
-  test('a spin-off with no opening price for the new shares pays nothing and says so', () => {
+  test('a spin-off with no opening price for the new shares holds the payment, says so, and pays it at a later open', () => {
+    const t = aTrader(db)
+    decide(t, MON, [buy('AAPL', 100)]) // half a share
+    bell(TUE)
+    db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, spin_ticker, spin_shares_micro) VALUES (?, 'spin_off', ?, 'APLS', 1000000)", [instrumentId(db, 'AAPL'), WED])
+    decide(t, WED, [buy('AAPL', 50)]) // a quarter share more, bought after the ex-date: not owed anything
+    expect(bell(WED)).toMatchObject({ spinOffs: 0, heldSpinOffs: ['AAPL'] })
+    expect(cashOf(db, t)).toBe(toMicro(900))
+    expect(db.query('SELECT trader_id, quantity_micro, held_on FROM spin_off_holds').all()).toEqual([{ trader_id: t, quantity_micro: 500_000, held_on: WED }])
+    bell(THU)
+    // Still no price: still held, and still said.
+    expect(bell(THU)).toMatchObject({ spinOffs: 0, heldSpinOffs: ['AAPL'] })
+    db.run("UPDATE corporate_actions SET spin_open_micro = ? WHERE kind = 'spin_off'", [toMicro(50)])
+    expect(bell('2026-11-06')).toMatchObject({ spinOffs: 1 })
+    expect(bell('2026-11-06').heldSpinOffs).toBeUndefined()
+    expect(db.query("SELECT amount_micro, trading_date FROM cash_ledger WHERE kind = 'spin_off'").all()).toEqual([{ amount_micro: toMicro(25), trading_date: '2026-11-06' }])
+    expect(cashOf(db, t)).toBe(toMicro(875))
+    expect(positionsOf(db, t)[0].cost_basis_micro).toBe(toMicro(125))
+    expect(checkBooks(db)).toEqual([])
+  })
+
+  test('a held spin-off is paid even if the holding was sold before the price was known', () => {
     const t = aTrader(db)
     decide(t, MON, [buy('AAPL', 200)])
     bell(TUE)
     db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, spin_ticker, spin_shares_micro) VALUES (?, 'spin_off', ?, 'APLS', 1000000)", [instrumentId(db, 'AAPL'), WED])
-    expect(bell(WED)).toMatchObject({ spinOffs: 0, unpaidSpinOffs: ['APLS'] })
+    decide(t, WED, [sell('AAPL', 'all')])
+    bell(WED)
+    bell(THU)
+    expect(held(t)).toEqual({})
+    db.run("UPDATE corporate_actions SET spin_open_micro = ? WHERE kind = 'spin_off'", [toMicro(50)])
+    expect(bell('2026-11-06').spinOffs).toBe(1)
+    expect(cashOf(db, t)).toBe(toMicro(1050))
+    expect(checkBooks(db)).toEqual([])
+  })
+
+  test('a spin-off recorded under the parent\'s own ticker is never paid at the parent\'s price: it is held', () => {
+    const t = aTrader(db)
+    decide(t, MON, [buy('AAPL', 200)])
+    bell(TUE)
+    db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, spin_ticker, spin_shares_micro, spin_open_micro) VALUES (?, 'spin_off', ?, 'AAPL', 1000000, ?)", [instrumentId(db, 'AAPL'), WED, toMicro(200)])
+    expect(bell(WED)).toMatchObject({ spinOffs: 0, heldSpinOffs: ['AAPL'] })
     expect(cashOf(db, t)).toBe(toMicro(800))
+    // Once the record names the real new ticker, the next open pays.
+    db.run("UPDATE corporate_actions SET spin_ticker = 'APLS', spin_open_micro = ? WHERE kind = 'spin_off'", [toMicro(30)])
+    expect(bell(THU).spinOffs).toBe(1)
+    expect(cashOf(db, t)).toBe(toMicro(830))
   })
 
   test('pays a dividend to whoever held the stock at the close before the ex-date, once', () => {

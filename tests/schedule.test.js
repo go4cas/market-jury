@@ -281,6 +281,25 @@ describe('spin-offs at the open', () => {
   })
 })
 
+test('a spin-off with no opening price at its open is held, flagged, and paid at the next open that finds one', async () => {
+  startOnMonday()
+  at('2026-11-23T22:00:00Z')
+  await tick(context())
+  at('2026-11-24T15:00:00Z')
+  await tick(context())
+  const spy = /** @type {{ id: number }} */ (db.query("SELECT id FROM instruments WHERE ticker = 'SPY'").get()).id
+  db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, spin_ticker, spin_shares_micro) VALUES (?, 'spin_off', '2026-11-25', 'SPUN', 1000000)", [spy])
+  at('2026-11-25T15:00:00Z')
+  const first = (await tick(context())).find((r) => r.step === 'opening-bell' && r.date === '2026-11-25')
+  expect(first?.note).toContain('no opening price yet for the shares SPY spun off')
+  const market = testMarket()
+  market.bars.SPUN = [{ t: '2026-11-25T05:00:00Z', o: 10, h: 11, l: 9, c: 10.5, v: 1000 }]
+  at('2026-11-27T15:00:00Z')
+  const later = (await tick(context({}, market))).find((r) => r.step === 'opening-bell' && r.date === '2026-11-27')
+  expect(later?.note).toMatch(/paid \d+ spin-off holdings? in cash/)
+  expect(db.query("SELECT COUNT(*) AS n FROM cash_ledger l JOIN traders t ON t.id = l.trader_id WHERE l.kind = 'spin_off' AND t.kind = 'benchmark' AND l.trading_date = '2026-11-27'").get()).toEqual({ n: 1 })
+})
+
 describe('the end of the paper phase', () => {
   test('after the last day the experiment pauses itself; resuming carries on with no end', async () => {
     startOnMonday()
