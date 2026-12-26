@@ -109,7 +109,7 @@ async function priceSpinOffs(db, alpaca, date) {
     const before = previousTradingDay(db, s.ex_date)
     const parent = /** @type {{ close_micro: number } | null} */ (before && db.query('SELECT close_micro FROM daily_bars WHERE instrument_id = ? AND date = ?').get(s.instrument_id, before))
     const shares = s.spin_shares_micro ?? 0
-    const spun = s.spin_ticker && shares ? (await alpaca.dailyBars([s.spin_ticker], s.ex_date, s.ex_date)).find((b) => b.date === s.ex_date) : null
+    const spun = s.spin_ticker && s.spin_ticker !== s.ticker && shares ? (await alpaca.dailyBars([s.spin_ticker], s.ex_date, s.ex_date)).find((b) => b.date === s.ex_date) : null
     const factor = parent && spun ? Math.round(1_000_000 - (shares * spun.closeMicro) / parent.close_micro) : 0
     if (factor > 0 && factor < 1_000_000) db.run('UPDATE corporate_actions SET price_factor_micro = ? WHERE id = ?', [factor, s.id])
     else unpriced.push(s.ticker)
