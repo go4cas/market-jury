@@ -8,7 +8,7 @@ import { saveCalendar } from '../market/store.js'
 import { startExperiment } from '../jobs/experiment.js'
 import { tick } from '../jobs/schedule.js'
 import { fakeAlpacaFetch } from './fake-alpaca.js'
-import { calendar2026, testMarket, TEST_MENU } from './market-fixture.js'
+import { calendar2026, calendar2027, testMarket, TEST_MENU } from './market-fixture.js'
 import traderAnswer from './recorded/trader-answer.json'
 import columnistDaily from './recorded/columnist-daily.json'
 
@@ -44,7 +44,7 @@ export const sampleSteps = (db, now) => ({
  * @param {import('bun:sqlite').Database} db a migrated, empty database
  */
 export async function runSampleWeek(db) {
-  saveCalendar(db, calendar2026())
+  saveCalendar(db, [...calendar2026(), ...calendar2027()])
   startExperiment(db, { now: new Date('2026-11-23T17:00:00Z') })
   const friday = new Date('2026-11-27T20:00:00Z')
   await tick(sampleSteps(db, () => friday))

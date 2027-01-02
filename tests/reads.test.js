@@ -80,8 +80,8 @@ describe('Gallery reads', () => {
 
   test('the Overview carries what the landing hero shows', async () => {
     const { body } = await get('/api/overview')
-    // The test calendar stops at the end of 2026, short of day 63, so no end date was set.
-    expect(body.hero).toMatchObject({ traders: 8, startingCashMicro: 1_000_000_000, totalDays: null })
+    // The sample week's calendar reaches into 2027, past day 63, so the end date is set.
+    expect(body.hero).toMatchObject({ traders: 8, startingCashMicro: 1_000_000_000, totalDays: 63 })
     expect(body.hero.trades).toBe(db.query('SELECT COUNT(*) AS n FROM fills').get().n)
     // The jury box: every daily Trader still trading, then The Index.
     expect(body.hero.daily.map((/** @type {any} */ t) => t.name)).toEqual(['Claude daily', 'GPT daily', 'Gemini daily', 'DeepSeek daily', 'The Index'])

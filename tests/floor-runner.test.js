@@ -194,6 +194,18 @@ describe('Floor Runner', () => {
       expect(again.unpricedSpinOffs).toBeUndefined()
     })
 
+    test('a locked ticker (corrected by hand) survives the feed naming a different one, such as a when-issued ticker', async () => {
+      const m = withSpinOff(market)
+      m.corporateActions.spin_offs[0].new_symbol = 'APLSV'
+      await run('2026-11-24', alpacaFor(m))
+      expect(db.query("SELECT spin_ticker FROM corporate_actions WHERE kind = 'spin_off'").get()).toEqual({ spin_ticker: 'APLSV' })
+      db.run("UPDATE corporate_actions SET spin_ticker = 'APLS', spin_ticker_locked = 1 WHERE kind = 'spin_off'")
+      db.run("DELETE FROM briefing_packs")
+      const again = await run('2026-11-24', alpacaFor(m))
+      expect(db.query("SELECT spin_ticker, price_factor_micro FROM corporate_actions WHERE kind = 'spin_off'").get()).toEqual({ spin_ticker: 'APLS', price_factor_micro: 250_000 })
+      expect(again.unpricedSpinOffs).toBeUndefined()
+    })
+
     test('flags a close that moved more than half in a day with no split or spin-off on record', async () => {
       const day = market.bars.MSFT.find((b) => b.t.startsWith('2026-11-24'))
       day.c *= 0.4

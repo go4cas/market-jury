@@ -16,6 +16,23 @@ export function calendar2026() {
   return days
 }
 
+// 2027, so screens that look ahead from today's real date (the next open, a
+// new last trading day) still find trading days once 2026 is over.
+const HOLIDAYS_2027 = new Set(['2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24'])
+const EARLY_CLOSES_2027 = new Set(['2027-11-26'])
+
+/** Weekdays of 2027 that are not market holidays. */
+export function calendar2027() {
+  const days = []
+  for (let d = new Date('2027-01-01T00:00:00Z'); d.getUTCFullYear() === 2027; d.setUTCDate(d.getUTCDate() + 1)) {
+    const date = d.toISOString().slice(0, 10)
+    const weekday = d.getUTCDay()
+    if (weekday === 0 || weekday === 6 || HOLIDAYS_2027.has(date)) continue
+    days.push({ date, open: '09:30', close: EARLY_CLOSES_2027.has(date) ? '13:00' : '16:00' })
+  }
+  return days
+}
+
 /** The menu used in tests: three stocks and two ETFs. */
 export const TEST_MENU = {
   version: 'test-1',

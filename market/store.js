@@ -144,13 +144,16 @@ export function saveCorporateActions(db, actions) {
   // A spin-off's price factor is worked out later (priceSpinOffs()); a revised
   // announcement clears it only when the new shares per old share change. A new
   // ticker equal to the parent's is a data error: it is stored as unknown, and a
-  // ticker already on record (corrected by hand) is kept.
+  // ticker already on record is kept. A ticker corrected by hand (spin_ticker_locked)
+  // is never replaced, even by another name from the feed, such as a when-issued one.
   const upsert = db.prepare(`INSERT INTO corporate_actions (instrument_id, kind, ex_date, pay_date, split_from, split_to, cash_per_share_micro, spin_ticker, spin_shares_micro)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (instrument_id, kind, ex_date) DO UPDATE SET pay_date = excluded.pay_date, split_from = excluded.split_from,
       split_to = excluded.split_to, cash_per_share_micro = excluded.cash_per_share_micro,
-      price_factor_micro = CASE WHEN spin_ticker IS COALESCE(excluded.spin_ticker, spin_ticker) AND spin_shares_micro IS excluded.spin_shares_micro THEN price_factor_micro END,
-      spin_ticker = COALESCE(excluded.spin_ticker, spin_ticker), spin_shares_micro = excluded.spin_shares_micro
+      price_factor_micro = CASE WHEN spin_ticker IS (CASE WHEN spin_ticker_locked THEN spin_ticker ELSE COALESCE(excluded.spin_ticker, spin_ticker) END)
+        AND spin_shares_micro IS excluded.spin_shares_micro THEN price_factor_micro END,
+      spin_ticker = CASE WHEN spin_ticker_locked THEN spin_ticker ELSE COALESCE(excluded.spin_ticker, spin_ticker) END,
+      spin_shares_micro = excluded.spin_shares_micro
     WHERE NOT EXISTS (SELECT 1 FROM cash_ledger l WHERE l.corporate_action_id = corporate_actions.id)`)
   db.transaction(() => {
     for (const a of actions) {
