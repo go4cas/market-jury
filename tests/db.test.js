@@ -200,4 +200,16 @@ describe('migrations', () => {
     ])
     expect(db.query('SELECT effective_on, area FROM platform_changes WHERE pr_number = 61').all()).toEqual([{ effective_on: '2026-12-28', area: 'Rules' }])
   })
+
+  test('the 4 Jan fix locks Flex\'s spin-off ticker to AXM, which the feed had replaced with the when-issued AXMVV', () => {
+    const db = openDb(':memory:')
+    migrate(db)
+    db.run("INSERT INTO instruments (ticker, name, added_on) VALUES ('FLEX', 'Flex Ltd.', '2026-09-30')")
+    db.run("INSERT INTO corporate_actions (instrument_id, kind, ex_date, pay_date, spin_ticker, spin_shares_micro) SELECT id, 'spin_off', '2027-01-04', '2027-01-04', 'AXMVV', 1000000 FROM instruments WHERE ticker = 'FLEX'")
+    db.run("DELETE FROM schema_migrations WHERE name = '0022_lock_flex_spin_ticker_2027_01_04.sql'")
+    db.run('ALTER TABLE corporate_actions DROP COLUMN spin_ticker_locked')
+    expect(migrate(db)).toEqual(['0022_lock_flex_spin_ticker_2027_01_04.sql'])
+    expect(db.query("SELECT spin_ticker, spin_ticker_locked, spin_shares_micro, price_factor_micro FROM corporate_actions WHERE kind = 'spin_off'").get())
+      .toEqual({ spin_ticker: 'AXM', spin_ticker_locked: 1, spin_shares_micro: 1_000_000, price_factor_micro: null })
+  })
 })
